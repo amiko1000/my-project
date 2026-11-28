@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js';
-import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js';
+import { ADMIN_EMAIL } from './config.js?v=1795904230';
+import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795904230';
 
 let data = null;
 let isAdmin = false;

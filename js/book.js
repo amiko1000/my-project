@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js';
+import { init, onChange, imageSrc, socialLinks, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795904230';
 
 let data = null;
 const app = document.getElementById('app');
