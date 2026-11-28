@@ -1,0 +1,188 @@
+import { load, save, uid, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js';
+
+let data = load();
+const app = document.getElementById('app');
+const state = { step: 'service', serviceId: null, staffId: null, date: null, time: null };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- כותרת העסק ----------
+function renderHeader() {
+  const b = data.business;
+  document.getElementById('bizName').textContent = b.name;
+  document.getElementById('bizAbout').textContent = b.about;
+  const links = [];
+  if (b.phone) links.push(`<a href="tel:${esc(b.phone)}">📞 התקשרו</a>`);
+  if (b.whatsapp) links.push(`<a href="https://wa.me/${esc(b.whatsapp)}" target="_blank">💬 וואטסאפ</a>`);
+  if (b.address) links.push(`<a href="https://waze.com/ul?q=${encodeURIComponent(b.address)}" target="_blank">🚗 ניווט</a>`);
+  if (b.instagram) links.push(`<a href="https://instagram.com/${esc(b.instagram)}" target="_blank">📷 אינסטגרם</a>`);
+  links.push(`<a href="#" id="myAppts">🗓️ התורים שלי</a>`);
+  document.getElementById('bizLinks').innerHTML = links.join('');
+  document.getElementById('myAppts').onclick = (e) => { e.preventDefault(); go('mine'); };
+}
+
+const STEPS = ['service', 'staff', 'time', 'details'];
+const stepsBar = () => `<div class="steps">${STEPS.map((s, i) => `<span class="${i <= STEPS.indexOf(state.step) ? 'on' : ''}"></span>`).join('')}</div>`;
+const backBtn = (to) => `<button class="back" data-back="${to}">→ חזרה</button>`;
+
+function go(step) { state.step = step; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+function render() {
+  data = load();
+  const views = { service: vService, staff: vStaff, time: vTime, details: vDetails, done: vDone, mine: vMine };
+  app.innerHTML = views[state.step]();
+  app.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => go(b.dataset.back)));
+  bind[state.step]?.();
+}
+
+// ---------- 1. שירות ----------
+const vService = () => `${stepsBar()}<div class="card"><h2>בחרו שירות</h2><div class="list">
+  ${data.services.map((s) => `<button class="opt" data-id="${s.id}">
+    <span>${esc(s.name)}<small>${s.duration} דק׳${s.desc ? ' · ' + esc(s.desc) : ''}</small></span>
+    <span class="price">₪${s.price}</span></button>`).join('')}</div></div>`;
+
+// ---------- 2. איש צוות ----------
+const vStaff = () => `${stepsBar()}<div class="card">${backBtn('service')}<h2>אצל מי?</h2><div class="list">
+  <button class="opt" data-id="any"><span>לא משנה לי<small>הזמן הפנוי הראשון</small></span></button>
+  ${staffFor(data, state.serviceId).map((p) => `<button class="opt" data-id="${p.id}"><span>${esc(p.name)}</span></button>`).join('')}
+  </div></div>`;
+
+// ---------- 3. תאריך ושעה ----------
+function slotsFor(date) {
+  const people = state.staffId === 'any' ? staffFor(data, state.serviceId) : data.staff.filter((p) => p.id === state.staffId);
+  const map = new Map(); // time -> staffId
+  for (const p of people) for (const t of freeSlots(data, state.serviceId, p.id, date)) if (!map.has(t)) map.set(t, p.id);
+  return [...map.entries()].sort();
+}
+
+function vTime() {
+  const days = [];
+  const today = new Date();
+  for (let i = 0; i < data.business.maxDaysAhead; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+    days.push({ d, key: ymd(d), has: slotsFor(ymd(d)).length > 0 });
+  }
+  if (!state.date || !days.find((x) => x.key === state.date && x.has)) state.date = days.find((x) => x.has)?.key || null;
+  const slots = state.date ? slotsFor(state.date) : [];
+  return `${stepsBar()}<div class="card">${backBtn('staff')}<h2>מתי נוח לכם?</h2>
+    <div class="days">${days.map(({ d, key, has }) => `<button class="day ${key === state.date ? 'sel' : ''}" data-date="${key}" ${has ? '' : 'disabled'}>
+      <small>${DAY_NAMES[d.getDay()]}</small><b>${d.getDate()}</b><small>${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}</small></button>`).join('')}</div>
+    ${slots.length ? `<div class="slots">${slots.map(([t, pid]) => `<button class="slot" data-time="${t}" data-staff="${pid}">${t}</button>`).join('')}</div>`
+      : '<p class="muted">אין תורים פנויים בימים הקרובים.</p>'}
+  </div>`;
+}
+
+// ---------- 4. פרטים ----------
+function summary() {
+  const s = data.services.find((x) => x.id === state.serviceId);
+  const p = data.staff.find((x) => x.id === state.staffId);
+  const d = parseYmd(state.date);
+  return `<div class="summary">
+    <div><span>שירות</span><b>${esc(s.name)}</b></div>
+    <div><span>אצל</span><b>${esc(p?.name)}</b></div>
+    <div><span>תאריך</span><b>יום ${DAY_NAMES[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}</b></div>
+    <div><span>שעה</span><b>${state.time}</b></div>
+    <div><span>מחיר</span><b>₪${s.price}</b></div></div>`;
+}
+
+const vDetails = () => `${stepsBar()}<div class="card">${backBtn('time')}<h2>כמעט סיימנו</h2>${summary()}
+  <form id="f">
+    <label>שם מלא</label><input name="name" required autocomplete="name">
+    <label>טלפון נייד</label><input name="phone" type="tel" required pattern="0[0-9]{8,9}" placeholder="05XXXXXXXX" autocomplete="tel">
+    <label>הערות (לא חובה)</label><textarea name="notes" rows="2"></textarea>
+    <button class="btn full">אישור התור</button>
+  </form></div>`;
+
+// ---------- סיום ----------
+function vDone() {
+  const a = state.lastAppt;
+  const s = data.services.find((x) => x.id === a.serviceId);
+  const start = `${a.date.replace(/-/g, '')}T${a.start.replace(':', '')}00`;
+  const end = `${a.date.replace(/-/g, '')}T${a.end.replace(':', '')}00`;
+  const gcal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(s.name + ' - ' + data.business.name)}&dates=${start}/${end}&location=${encodeURIComponent(data.business.address)}`;
+  const wa = `https://wa.me/${data.business.whatsapp}?text=${encodeURIComponent(`היי, קבעתי תור ל${s.name} ב-${a.date} בשעה ${a.start} (${a.name})`)}`;
+  return `<div class="card ok"><div class="big">✅</div><h2>התור נקבע!</h2>${summary()}
+    <div class="list" style="margin-top:14px">
+      <a class="btn ghost" href="${gcal}" target="_blank">📅 הוספה ליומן Google</a>
+      <button class="btn ghost" id="ics">📥 הוספה ליומן (קובץ)</button>
+      ${data.business.whatsapp ? `<a class="btn ghost" href="${wa}" target="_blank">💬 שליחת אישור בוואטסאפ</a>` : ''}
+      <button class="btn" id="again">קביעת תור נוסף</button>
+    </div></div>`;
+}
+
+// ---------- התורים שלי ----------
+function vMine() {
+  const phone = state.myPhone || '';
+  const now = new Date();
+  const list = data.appointments.filter((a) => a.phone === phone && a.status === 'booked' &&
+    new Date(`${a.date}T${a.end}`) > now).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  return `<div class="card">${backBtn('service')}<h2>התורים שלי</h2>
+    <form id="mf" class="row"><input name="phone" type="tel" placeholder="מספר הטלפון שלך" value="${esc(phone)}"><button class="btn" style="flex:0">חיפוש</button></form>
+    ${phone ? (list.length ? list.map((a) => {
+      const s = data.services.find((x) => x.id === a.serviceId);
+      const hoursLeft = (new Date(`${a.date}T${a.start}`) - now) / 36e5;
+      const canCancel = hoursLeft >= data.business.cancelHoursBefore;
+      return `<div class="appt"><div><b>${esc(s?.name)}</b><br><span class="muted">${a.date} · ${a.start}</span></div>
+        ${canCancel ? `<button class="btn danger sm" data-cancel="${a.id}">ביטול</button>` : `<span class="muted">לביטול התקשרו</span>`}</div>`;
+    }).join('') : '<p class="muted">לא נמצאו תורים עתידיים.</p>') : ''}
+  </div>`;
+}
+
+// ---------- אירועים ----------
+const bind = {
+  service() { app.querySelectorAll('.opt').forEach((b) => (b.onclick = () => {
+    state.serviceId = b.dataset.id;
+    const people = staffFor(data, state.serviceId);
+    if (people.length === 1) { state.staffId = people[0].id; go('time'); } else go('staff');
+  })); },
+  staff() { app.querySelectorAll('.opt').forEach((b) => (b.onclick = () => { state.staffId = b.dataset.id; state.date = null; go('time'); })); },
+  time() {
+    app.querySelectorAll('.day').forEach((b) => (b.onclick = () => { state.date = b.dataset.date; render(); }));
+    app.querySelectorAll('.slot').forEach((b) => (b.onclick = () => {
+      state.time = b.dataset.time; state.chosenStaff = b.dataset.staff;
+      if (state.staffId === 'any') state.staffId = b.dataset.staff;
+      go('details');
+    }));
+  },
+  details() {
+    document.getElementById('f').onsubmit = (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      data = load();
+      // בדיקה שהשעה עדיין פנויה
+      if (!freeSlots(data, state.serviceId, state.staffId, state.date).includes(state.time)) {
+        alert('אופס, השעה הזו נתפסה הרגע. בחרו שעה אחרת.'); return go('time');
+      }
+      const s = data.services.find((x) => x.id === state.serviceId);
+      const a = { id: uid(), serviceId: s.id, staffId: state.staffId, date: state.date, start: state.time,
+        end: toTime(toMin(state.time) + s.duration), name: f.name.trim(), phone: f.phone.trim(), notes: f.notes.trim(),
+        status: 'booked', createdAt: Date.now() };
+      data.appointments.push(a); save(data);
+      state.lastAppt = a; state.myPhone = a.phone;
+      go('done');
+    };
+  },
+  done() {
+    document.getElementById('again').onclick = () => { Object.assign(state, { serviceId: null, staffId: null, date: null, time: null }); go('service'); };
+    document.getElementById('ics').onclick = () => {
+      const a = state.lastAppt, s = data.services.find((x) => x.id === a.serviceId);
+      const dt = (t) => `${a.date.replace(/-/g, '')}T${t.replace(':', '')}00`;
+      const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', `UID:${a.id}`, `DTSTART:${dt(a.start)}`, `DTEND:${dt(a.end)}`,
+        `SUMMARY:${s.name} - ${data.business.name}`, `LOCATION:${data.business.address}`,
+        'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:תזכורת לתור', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })), download: 'appointment.ics' });
+      link.click();
+    };
+  },
+  mine() {
+    document.getElementById('mf').onsubmit = (e) => { e.preventDefault(); state.myPhone = new FormData(e.target).get('phone').trim(); render(); };
+    app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
+      if (!confirm('לבטל את התור?')) return;
+      data = load(); const a = data.appointments.find((x) => x.id === b.dataset.cancel);
+      if (a) { a.status = 'cancelled'; save(data); }
+      render();
+    }));
+  },
+};
+
+renderHeader();
+render();

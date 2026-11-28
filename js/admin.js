@@ -1,0 +1,172 @@
+import { load, save, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js';
+
+let data = load();
+const app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let tab = 'appts';
+let day = ymd(new Date());
+const commit = () => { save(data); render(); };
+
+// ---------- כניסה עם קוד ----------
+function login() {
+  app.innerHTML = `<div class="card"><h2>כניסה</h2><form id="lf"><label>קוד מנהל (ברירת מחדל: 1234)</label>
+    <input name="pin" type="password" inputmode="numeric" required><button class="btn full">כניסה</button></form></div>`;
+  document.getElementById('lf').onsubmit = (e) => {
+    e.preventDefault();
+    if (new FormData(e.target).get('pin') === data.business.adminPin) { sessionStorage.setItem('admin', '1'); render(); }
+    else alert('קוד שגוי');
+  };
+}
+
+const TABS = { appts: '🗓️ תורים', services: '✂️ שירותים', staff: '👥 צוות', hours: '⏰ שעות', settings: '⚙️ הגדרות' };
+
+function render() {
+  try { if (sessionStorage.getItem('admin') !== '1') return login(); } catch { return login(); }
+  data = load();
+  app.innerHTML = `<div class="tabs">${Object.entries(TABS).map(([k, v]) => `<button data-tab="${k}" class="${k === tab ? 'sel' : ''}">${v}</button>`).join('')}</div>` + views[tab]();
+  app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; render(); }));
+  binds[tab]();
+}
+
+const name = (list, id) => list.find((x) => x.id === id)?.name ?? '—';
+
+const views = {
+  // ---------- יומן תורים ----------
+  appts() {
+    const d = parseYmd(day);
+    const items = [
+      ...data.appointments.filter((a) => a.date === day).map((a) => ({ ...a, kind: 'appt' })),
+      ...data.blocks.filter((b) => b.date === day).map((b) => ({ ...b, start: b.from, end: b.to, kind: 'block' })),
+    ].sort((a, b) => toMin(a.start) - toMin(b.start));
+    const booked = items.filter((x) => x.kind === 'appt' && x.status === 'booked');
+    const income = booked.reduce((s, a) => s + (data.services.find((x) => x.id === a.serviceId)?.price || 0), 0);
+    return `<div class="card">
+      <div class="row"><button class="btn ghost sm" style="flex:0" data-shift="-1">→</button>
+        <input type="date" id="day" value="${day}"><button class="btn ghost sm" style="flex:0" data-shift="1">←</button></div>
+      <p class="muted">יום ${DAY_NAMES[d.getDay()]} · ${booked.length} תורים · ₪${income} צפי הכנסה</p>
+      ${items.length ? items.map((x) => x.kind === 'appt' ? `<div class="appt"><div>
+          <b>${x.start}–${x.end}</b> ${esc(x.name)} ${x.status === 'cancelled' ? '<span class="badge cancel">בוטל</span>' : ''}<br>
+          <span class="muted">${esc(name(data.services, x.serviceId))} · ${esc(name(data.staff, x.staffId))}${x.notes ? ' · ' + esc(x.notes) : ''}</span></div>
+          <div class="row" style="flex:0">
+            <a class="btn ghost sm" href="https://wa.me/972${esc(x.phone.replace(/^0/, ''))}?text=${encodeURIComponent(`היי ${x.name}, תזכורת לתור שלך ב-${x.date} בשעה ${x.start}`)}" target="_blank">💬</a>
+            ${x.status === 'booked' ? `<button class="btn danger sm" data-cancel="${x.id}">ביטול</button>` : ''}</div></div>`
+        : `<div class="appt"><div><b>${x.start}–${x.end}</b> <span class="badge">חסום</span><br>
+          <span class="muted">${x.staffId === 'all' ? 'כולם' : esc(name(data.staff, x.staffId))}${x.note ? ' · ' + esc(x.note) : ''}</span></div>
+          <button class="btn ghost sm" data-unblock="${x.id}">הסרה</button></div>`).join('') : '<p class="muted">אין תורים ביום הזה.</p>'}
+    </div>
+    <div class="card"><h2>חסימת זמן / יום חופש</h2><form id="bf">
+      <div class="row"><div><label>מ-</label><input name="from" type="time" value="12:00" required></div><div><label>עד</label><input name="to" type="time" value="13:00" required></div></div>
+      <label>למי</label><select name="staffId"><option value="all">כולם</option>${data.staff.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+      <label>הערה</label><input name="note" placeholder="הפסקה / סידורים">
+      <button class="btn full">חסימת הזמן ביום הנבחר</button></form>
+      <button class="btn ghost full" id="dayoff">${data.daysOff.includes(day) ? 'ביטול יום חופש' : 'סימון כל היום כיום חופש'}</button>
+    </div>`;
+  },
+
+  // ---------- שירותים ----------
+  services: () => `<div class="card"><h2>שירותים</h2>${data.services.map((s) => `<form class="card" data-id="${s.id}">
+      <label>שם</label><input name="name" value="${esc(s.name)}" required>
+      <div class="row"><div><label>משך (דק׳)</label><input name="duration" type="number" min="5" step="5" value="${s.duration}"></div>
+      <div><label>מחיר ₪</label><input name="price" type="number" min="0" value="${s.price}"></div></div>
+      <label>תיאור</label><input name="desc" value="${esc(s.desc)}">
+      <div class="row" style="margin-top:10px"><button class="btn sm">שמירה</button><button type="button" class="btn danger sm" data-del="${s.id}">מחיקה</button></div>
+    </form>`).join('')}<button class="btn full" id="add">+ שירות חדש</button></div>`,
+
+  // ---------- צוות ----------
+  staff: () => `<div class="card"><h2>אנשי צוות</h2>${data.staff.map((p) => `<form class="card" data-id="${p.id}">
+      <label>שם</label><input name="name" value="${esc(p.name)}" required>
+      <label>שירותים שנותן/ת</label>${data.services.map((s) => `<label style="display:flex;gap:8px;color:var(--text)">
+        <input type="checkbox" name="svc" value="${s.id}" style="width:auto" ${p.services.includes(s.id) ? 'checked' : ''}>${esc(s.name)}</label>`).join('')}
+      <div class="row" style="margin-top:10px"><button class="btn sm">שמירה</button><button type="button" class="btn danger sm" data-del="${p.id}">מחיקה</button></div>
+    </form>`).join('')}<button class="btn full" id="add">+ איש צוות</button></div>`,
+
+  // ---------- שעות פעילות ----------
+  hours: () => `<div class="card"><h2>שעות פעילות</h2><p class="muted">אפשר כמה טווחים ביום (למשל הפסקת צהריים). יום בלי טווחים = סגור.</p>
+    ${DAY_NAMES.map((n, i) => `<div class="card"><b>יום ${n}</b>
+      ${(data.hours[i] || []).map((r, j) => `<div class="row" style="margin-top:8px">
+        <input type="time" data-d="${i}" data-j="${j}" data-k="from" value="${r.from}">
+        <input type="time" data-d="${i}" data-j="${j}" data-k="to" value="${r.to}">
+        <button class="btn danger sm" style="flex:0" data-rm="${i}:${j}">✕</button></div>`).join('') || '<p class="muted">סגור</p>'}
+      <button class="btn ghost sm" data-addr="${i}" style="margin-top:8px">+ טווח שעות</button></div>`).join('')}</div>`,
+
+  // ---------- הגדרות ----------
+  settings() {
+    const b = data.business;
+    const f = (k, l, t = 'text') => `<label>${l}</label><input name="${k}" type="${t}" value="${esc(b[k])}">`;
+    return `<div class="card"><h2>פרטי העסק</h2><form id="sf">
+      ${f('name', 'שם העסק')}${f('about', 'תיאור קצר')}${f('address', 'כתובת')}${f('phone', 'טלפון', 'tel')}
+      ${f('whatsapp', 'וואטסאפ (פורמט בינלאומי: 9725...)', 'tel')}${f('instagram', 'שם משתמש באינסטגרם')}
+      <h2 style="margin-top:18px">חוקי הזמנה</h2>
+      ${f('slotStep', 'מרווח בין תורים (דק׳)', 'number')}${f('maxDaysAhead', 'כמה ימים קדימה אפשר להזמין', 'number')}
+      ${f('minNoticeMinutes', 'זמן מינימלי לפני תור (דק׳)', 'number')}${f('cancelHoursBefore', 'ביטול עצמי עד X שעות לפני', 'number')}
+      ${f('adminPin', 'קוד מנהל', 'password')}
+      <button class="btn full">שמירה</button></form>
+      <button class="btn ghost full" id="export">📥 גיבוי נתונים</button>
+      <button class="btn ghost full" id="logout">יציאה</button></div>`;
+  },
+};
+
+const binds = {
+  appts() {
+    document.getElementById('day').onchange = (e) => { day = e.target.value; render(); };
+    app.querySelectorAll('[data-shift]').forEach((b) => (b.onclick = () => {
+      const d = parseYmd(day); d.setDate(d.getDate() + Number(b.dataset.shift)); day = ymd(d); render();
+    }));
+    app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
+      if (confirm('לבטל את התור?')) { data.appointments.find((a) => a.id === b.dataset.cancel).status = 'cancelled'; commit(); }
+    }));
+    app.querySelectorAll('[data-unblock]').forEach((b) => (b.onclick = () => { data.blocks = data.blocks.filter((x) => x.id !== b.dataset.unblock); commit(); }));
+    document.getElementById('bf').onsubmit = (e) => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      if (toMin(f.to) <= toMin(f.from)) return alert('שעת הסיום חייבת להיות אחרי ההתחלה');
+      data.blocks.push({ id: uid(), date: day, ...f }); commit();
+    };
+    document.getElementById('dayoff').onclick = () => {
+      data.daysOff = data.daysOff.includes(day) ? data.daysOff.filter((x) => x !== day) : [...data.daysOff, day]; commit();
+    };
+  },
+  services() {
+    app.querySelectorAll('form[data-id]').forEach((form) => (form.onsubmit = (e) => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(form));
+      Object.assign(data.services.find((s) => s.id === form.dataset.id), { name: f.name, desc: f.desc, duration: +f.duration, price: +f.price }); commit();
+    }));
+    app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
+      if (!confirm('למחוק את השירות?')) return;
+      data.services = data.services.filter((s) => s.id !== b.dataset.del);
+      data.staff.forEach((p) => (p.services = p.services.filter((x) => x !== b.dataset.del))); commit();
+    }));
+    document.getElementById('add').onclick = () => {
+      const id = uid(); data.services.push({ id, name: 'שירות חדש', duration: 30, price: 100, desc: '' });
+      data.staff.forEach((p) => p.services.push(id)); commit();
+    };
+  },
+  staff() {
+    app.querySelectorAll('form[data-id]').forEach((form) => (form.onsubmit = (e) => {
+      e.preventDefault(); const fd = new FormData(form);
+      Object.assign(data.staff.find((p) => p.id === form.dataset.id), { name: fd.get('name'), services: fd.getAll('svc') }); commit();
+    }));
+    app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
+      if (confirm('למחוק את איש הצוות?')) { data.staff = data.staff.filter((p) => p.id !== b.dataset.del); commit(); }
+    }));
+    document.getElementById('add').onclick = () => { data.staff.push({ id: uid(), name: 'עובד/ת חדש/ה', services: data.services.map((s) => s.id) }); commit(); };
+  },
+  hours() {
+    app.querySelectorAll('input[data-d]').forEach((i) => (i.onchange = () => { data.hours[i.dataset.d][i.dataset.j][i.dataset.k] = i.value; save(data); }));
+    app.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { const [d, j] = b.dataset.rm.split(':'); data.hours[d].splice(j, 1); commit(); }));
+    app.querySelectorAll('[data-addr]').forEach((b) => (b.onclick = () => { (data.hours[b.dataset.addr] ||= []).push({ from: '09:00', to: '17:00' }); commit(); }));
+  },
+  settings() {
+    document.getElementById('sf').onsubmit = (e) => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      for (const k of ['slotStep', 'maxDaysAhead', 'minNoticeMinutes', 'cancelHoursBefore']) f[k] = Math.max(0, +f[k]) || data.business[k];
+      Object.assign(data.business, f); commit(); alert('נשמר ✓');
+    };
+    document.getElementById('export').onclick = () => {
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: 'backup.json' });
+      a.click();
+    };
+    document.getElementById('logout').onclick = () => { try { sessionStorage.removeItem('admin'); } catch {} render(); };
+  },
+};
+
+render();
