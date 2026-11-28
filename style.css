@@ -95,3 +95,22 @@ footer a { color: var(--muted); }
 body.big { font-size: 120%; }
 body.contrast { --bg: #000; --card: #000; --text: #fff; --muted: #ff0; --border: #fff; --primary: #ff0; }
 body.links a, body.links button { text-decoration: underline; outline: 2px solid var(--primary); }
+
+/* ניהול תמונות */
+.imgbox { border: 1px dashed var(--border); border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: var(--bg); }
+.imgbox.box-cover { height: 150px; }
+.imgbox.box-logo { width: 120px; height: 120px; border-radius: 28px; }
+.imgbox img { width: 100%; height: 100%; object-fit: cover; }
+.gal-admin { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.gitem { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bg); }
+.gitem img { width: 100%; height: 100%; object-fit: cover; }
+.gitem:first-child { outline: 3px solid var(--primary); outline-offset: -3px; }
+.gbtns { position: absolute; top: 4px; left: 4px; display: flex; gap: 4px; }
+.gbtns button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
+label.btn { display: block; }
+/* גלריה לפי מספר תמונות */
+.gallery[data-n="1"] { grid-template-columns: 1fr; grid-template-rows: 200px; }
+.gallery[data-n="2"] { grid-template-columns: 1fr 1fr; grid-template-rows: 183px; }
+.gallery[data-n="2"] img:first-child { grid-row: auto; }
+.gallery[data-n="3"] { grid-template-columns: 2fr 1fr; }
+.gallery[data-n="4"] img:last-child { grid-column: 2 / span 2; }

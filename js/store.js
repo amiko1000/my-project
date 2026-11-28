@@ -10,6 +10,7 @@ const DEFAULTS = {
     whatsapp: '972500000000',
     instagram: '',
     tiktok: '',
+    waze: '',     // קישור Waze או כתובת לניווט (ריק = לפי הכתובת)
     logo: '',     // קישור לתמונת לוגו
     cover: '',    // קישור לתמונת רקע
     color: '#f26522',
@@ -193,6 +194,67 @@ export function watchAdmin(cb) {
 
 // תמיד מחזיר את פרטי הלקוח שנטענו (גם אחרי עדכון תורים)
 onChange((d) => { if (d?._details) d.appointments.forEach((a) => Object.assign(a, d._details.get(a.id) || {})); });
+
+// ---------- תמונות ----------
+// התמונה מוקטנת בדפדפן ונשמרת כמסמך ב-Firestore (חינמי, בלי שירות אחסון נוסף).
+// במסמך העסק נשמרת רק הפניה: 'img:<id>'. קישור רגיל (https://...) עדיין נתמך.
+const SIZES = { cover: 1600, logo: 600, gallery: 1400 };
+function compress(file, maxDim) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      let q = 0.82, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 650_000 && q > 0.35) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      out.length > 900_000 ? reject(new Error('התמונה גדולה מדי')) : resolve(out);
+    };
+    img.onerror = () => reject(new Error('לא הצלחנו לקרוא את הקובץ. בחרו תמונה (JPG/PNG).'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+export async function uploadImage(file, kind) {
+  const dataUrl = await compress(file, SIZES[kind] || 1400);
+  if (!cloud) return dataUrl;
+  const id = uid() + uid();
+  await fb.setDoc(fb.doc(fb.db, 'images', id), { data: dataUrl, createdAt: Date.now() });
+  imgCache.set(id, Promise.resolve(dataUrl));
+  return 'img:' + id;
+}
+
+export async function deleteImage(ref) {
+  if (cloud && typeof ref === 'string' && ref.startsWith('img:')) {
+    imgCache.delete(ref.slice(4));
+    await fb.deleteDoc(fb.doc(fb.db, 'images', ref.slice(4))).catch(() => {});
+  }
+}
+
+const imgCache = new Map();
+export function imageSrc(ref) {
+  if (!ref) return Promise.resolve('');
+  if (!ref.startsWith('img:')) return Promise.resolve(ref);
+  const id = ref.slice(4);
+  if (!imgCache.has(id)) imgCache.set(id, fb.getDoc(fb.doc(fb.db, 'images', id)).then((d) => d.data()?.data || '').catch(() => ''));
+  return imgCache.get(id);
+}
+
+// ---------- קישורים לרשתות ----------
+const handle = (v) => String(v || '').trim().replace(/^https?:\/\/(www\.)?[^/]+\//, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+export function socialLinks(b) {
+  const digits = (v) => String(v || '').replace(/\D/g, '');
+  const wa = digits(b.whatsapp || b.phone).replace(/^0/, '972');
+  return {
+    whatsapp: wa ? `https://wa.me/${wa}` : '',
+    phone: digits(b.phone) ? `tel:${digits(b.phone)}` : '',
+    instagram: b.instagram ? `https://instagram.com/${encodeURIComponent(handle(b.instagram))}` : '',
+    tiktok: b.tiktok ? `https://www.tiktok.com/@${encodeURIComponent(handle(b.tiktok))}` : '',
+    waze: /^https?:\/\//.test(b.waze || '') ? b.waze : (b.waze || b.address) ? `https://waze.com/ul?q=${encodeURIComponent(b.waze || b.address)}&navigate=yes` : '',
+  };
+}
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 

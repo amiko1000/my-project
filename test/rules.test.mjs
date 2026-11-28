@@ -29,6 +29,10 @@ await t('admin cancels any', assertSucceeds(book(anon, 'a5').then(() => updateDo
 await t('key of other booking cannot cancel', assertFails(book(anon, 'a6').then(() => updateDoc(doc(anon, 'slots', 'a6'), { status: 'cancelled', cancelKey: key + 'a1' }))));
 await t('cannot read cancel keys', assertFails(getDocs(collection(anon, 'cancelKeys'))));
 await t('cannot add key for existing booking', assertFails(setDoc(doc(anon, 'cancelKeys', 'z'.repeat(40)), { slot: 'a6' })));
+await t('anyone views images', assertSucceeds(getDoc(doc(anon, 'images', 'x'))));
+await t('public cannot upload images', assertFails(setDoc(doc(anon, 'images', 'x'), { data: 'data:image/jpeg;base64,AA' })));
+await t('admin uploads images', assertSucceeds(setDoc(doc(admin, 'images', 'x'), { data: 'data:image/jpeg;base64,AA', createdAt: 1 })));
+await t('admin cannot upload non-image', assertFails(setDoc(doc(admin, 'images', 'y'), { data: 'hello' })));
 await t('public cannot edit config', assertFails(setDoc(doc(anon, 'config', 'main'), { x: 1 })));
 await t('other user cannot edit config', assertFails(setDoc(doc(hacker, 'config', 'main'), { x: 1 })));
 await t('admin edits config', assertSucceeds(setDoc(doc(admin, 'config', 'main'), { x: 1 })));

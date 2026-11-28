@@ -43,6 +43,14 @@ service cloud.firestore {
       allow read, update, delete: if isAdmin();
     }
 
+    // תמונות (לוגו, נושא, גלריה) — כולם רואים, רק המנהל מעלה ומוחק
+    match /images/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && request.resource.data.data is string
+        && request.resource.data.data.size() < 1000000 && request.resource.data.data.matches('^data:image/.*');
+      allow delete: if isAdmin();
+    }
+
     // מפתחות ביטול — אף אחד לא יכול לקרוא אותם, רק ליצור יחד עם תור חדש
     match /cancelKeys/{key} {
       allow create: if key.size() >= 32 && request.resource.data.keys().hasOnly(['slot'])

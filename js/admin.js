@@ -1,5 +1,5 @@
 import { ADMIN_EMAIL } from './config.js';
-import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js';
+import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js';
 
 let data = null;
 let isAdmin = false;
@@ -36,7 +36,7 @@ function login() {
   };
 }
 
-const TABS = { appts: '🗓️ תורים', services: '✂️ שירותים', staff: '👥 צוות', hours: '⏰ שעות', settings: '⚙️ הגדרות' };
+const TABS = { appts: '🗓️ תורים', services: '✂️ שירותים', staff: '👥 צוות', hours: '⏰ שעות', images: '🖼️ תמונות', settings: '⚙️ הגדרות' };
 
 function render() {
   if (!isAdmin) return login();
@@ -106,16 +106,37 @@ const views = {
         <button class="btn danger sm" style="flex:0" data-rm="${i}:${j}">✕</button></div>`).join('') || '<p class="muted">סגור</p>'}
       <button class="btn ghost sm" data-addr="${i}" style="margin-top:8px">+ טווח שעות</button></div>`).join('')}</div>`,
 
+  // ---------- תמונות ----------
+  images() {
+    const b = data.business, gal = b.gallery || [];
+    const one = (k, title, hint) => `<div class="card"><h2>${title}</h2><p class="muted">${hint}</p>
+      <div class="imgbox box-${k}" data-ref="${esc(b[k] || '')}">${b[k] ? '' : '<span class="muted">אין תמונה</span>'}</div>
+      <div class="row" style="margin-top:10px"><label class="btn sm" style="margin:0;color:#fff">📤 ${b[k] ? 'החלפה' : 'העלאה'}<input type="file" accept="image/*" data-up="${k}" hidden></label>
+      ${b[k] ? `<button class="btn danger sm" data-rmimg="${k}">הסרה</button>` : ''}</div></div>`;
+    return one('cover', 'תמונת נושא', 'התמונה הרחבה בראש העמוד.') + one('logo', 'תמונת פרופיל', 'הלוגו בריבוע העגול. כדאי תמונה מרובעת.') +
+      `<div class="card"><h2>גלריה (${gal.length})</h2><p class="muted">התמונה הראשונה היא הגדולה. אפשר לבחור כמה תמונות ביחד.</p>
+      <div class="gal-admin">${gal.map((r, i) => `<div class="gitem"><img data-ref="${esc(r)}" alt="">
+        <div class="gbtns">${i ? `<button data-gfirst="${i}" title="להעביר לראשונה">⭐</button>` : ''}<button data-gdel="${i}" title="מחיקה">✕</button></div></div>`).join('')}</div>
+      <label class="btn full" style="color:#fff">📤 הוספת תמונות<input type="file" accept="image/*" multiple data-up="gallery" hidden></label></div>
+      <p class="muted" id="upStatus" style="text-align:center"></p>`;
+  },
+
   // ---------- הגדרות ----------
   settings() {
     const b = data.business;
     const f = (k, l, t = 'text') => `<label>${l}</label><input name="${k}" type="${t}" value="${esc(b[k])}">`;
     return `<div class="card"><h2>פרטי העסק</h2><form id="sf">
-      ${f('name', 'שם העסק')}${f('about', 'תיאור קצר')}${f('address', 'כתובת')}${f('phone', 'טלפון', 'tel')}
-      ${f('whatsapp', 'וואטסאפ (פורמט בינלאומי: 9725...)', 'tel')}${f('instagram', 'שם משתמש באינסטגרם')}${f('tiktok', 'שם משתמש בטיקטוק')}
+      ${f('name', 'שם העסק')}${f('about', 'תיאור קצר')}${f('address', 'כתובת')}
+      <h2 style="margin-top:18px">כפתורי קשר</h2>
+      <p class="muted">כפתור מופיע בעמוד רק כשהשדה שלו מלא.</p>
+      ${f('phone', '📞 טלפון (למשל 0501234567)', 'tel')}
+      ${f('whatsapp', '💬 וואטסאפ — אם ריק, לפי הטלפון', 'tel')}
+      ${f('instagram', '📷 אינסטגרם — שם משתמש או קישור לפרופיל')}
+      ${f('tiktok', '🎵 טיקטוק — שם משתמש או קישור לפרופיל')}
+      ${f('waze', '🚗 Waze — קישור או כתובת (אם ריק, לפי הכתובת למעלה)')}
+      <div id="preview" class="muted" style="font-size:13px;margin-top:8px"></div>
       <h2 style="margin-top:18px">עיצוב</h2>
-      ${f('color', 'צבע ראשי', 'color')}${f('logo', 'קישור לתמונת לוגו', 'url')}${f('cover', 'קישור לתמונת רקע', 'url')}
-      <label>גלריה — קישור לתמונה בכל שורה</label><textarea name="gallery" rows="4" dir="ltr">${esc((b.gallery || []).join('\n'))}</textarea>
+      ${f('color', 'צבע ראשי', 'color')}
       <h2 style="margin-top:18px">חוקי הזמנה</h2>
       ${f('slotStep', 'מרווח בין תורים (דק׳)', 'number')}${f('maxDaysAhead', 'כמה ימים קדימה אפשר להזמין', 'number')}
       ${f('minNoticeMinutes', 'זמן מינימלי לפני תור (דק׳)', 'number')}${f('cancelHoursBefore', 'ביטול עצמי עד X שעות לפני', 'number')}
@@ -127,6 +148,39 @@ const views = {
 };
 
 const binds = {
+  images() {
+    app.querySelectorAll('[data-ref]').forEach((el) => imageSrc(el.dataset.ref).then((src) => {
+      if (!src) return;
+      if (el.tagName === 'IMG') el.src = src; else el.innerHTML = `<img src="${src}" alt="">`;
+    }));
+    const status = (t) => { const el = document.getElementById('upStatus'); if (el) el.textContent = t; };
+    app.querySelectorAll('[data-up]').forEach((inp) => (inp.onchange = async () => {
+      const kind = inp.dataset.up, files = [...inp.files];
+      if (!files.length) return;
+      try {
+        for (let i = 0; i < files.length; i++) {
+          status(`מעלה תמונה ${i + 1} מתוך ${files.length}...`);
+          const ref = await uploadImage(files[i], kind);
+          if (kind === 'gallery') data.business.gallery = [...(data.business.gallery || []), ref];
+          else { await deleteImage(data.business[kind]); data.business[kind] = ref; }
+        }
+        await commit(); status('✓ נשמר');
+      } catch (e) { console.error(e); status(''); alert(e.message || 'ההעלאה נכשלה'); }
+    }));
+    app.querySelectorAll('[data-rmimg]').forEach((btn) => (btn.onclick = async () => {
+      if (!confirm('להסיר את התמונה?')) return;
+      const k = btn.dataset.rmimg; await deleteImage(data.business[k]); data.business[k] = ''; commit();
+    }));
+    app.querySelectorAll('[data-gdel]').forEach((btn) => (btn.onclick = async () => {
+      if (!confirm('למחוק את התמונה מהגלריה?')) return;
+      const g = [...data.business.gallery]; const [r] = g.splice(+btn.dataset.gdel, 1);
+      data.business.gallery = g; await deleteImage(r); commit();
+    }));
+    app.querySelectorAll('[data-gfirst]').forEach((btn) => (btn.onclick = () => {
+      const g = [...data.business.gallery]; const [r] = g.splice(+btn.dataset.gfirst, 1);
+      data.business.gallery = [r, ...g]; commit();
+    }));
+  },
   appts() {
     document.getElementById('day').onchange = (e) => { day = e.target.value; render(); };
     app.querySelectorAll('[data-shift]').forEach((b) => (b.onclick = () => {
@@ -178,10 +232,16 @@ const binds = {
   settings() {
     document.getElementById('sf').onsubmit = (e) => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      f.gallery = f.gallery.split('\n').map((x) => x.trim()).filter((x) => /^https?:\/\//.test(x));
       for (const k of ['slotStep', 'maxDaysAhead', 'minNoticeMinutes', 'cancelHoursBefore']) f[k] = Math.max(0, +f[k]) || data.business[k];
       Object.assign(data.business, f); commit().then(() => alert('נשמר ✓'));
     };
+    const pv = () => {
+      const f = Object.fromEntries(new FormData(document.getElementById('sf')));
+      const L = socialLinks({ ...data.business, ...f });
+      const n = { whatsapp: 'וואטסאפ', phone: 'טלפון', instagram: 'אינסטגרם', tiktok: 'טיקטוק', waze: 'Waze' };
+      document.getElementById('preview').innerHTML = 'בדיקת קישורים: ' + (Object.keys(n).filter((k) => L[k]).map((k) => `<a href="${esc(L[k])}" target="_blank" rel="noopener">${n[k]}</a>`).join(' · ') || 'אין');
+    };
+    document.getElementById('sf').oninput = pv; pv();
     document.getElementById('export').onclick = () => {
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: 'backup.json' });
       a.click();

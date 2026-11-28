@@ -1,4 +1,4 @@
-import { init, onChange, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js';
+import { init, onChange, imageSrc, socialLinks, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js';
 
 let data = null;
 const app = document.getElementById('app');
@@ -14,9 +14,11 @@ function renderHeader() {
   document.getElementById('bizAbout').textContent = b.about;
   document.getElementById('bizAddr').textContent = b.address ? `📍 ${b.address}` : '';
   const cover = document.getElementById('cover');
-  if (b.cover) cover.style.backgroundImage = `url("${encodeURI(b.cover)}")`;
+  cover.style.backgroundImage = '';
+  imageSrc(b.cover).then((src) => { if (src) cover.style.backgroundImage = `url("${src}")`; });
   const logo = document.getElementById('logo');
-  logo.innerHTML = b.logo ? `<img src="${esc(b.logo)}" alt="">` : `<span>${esc(b.name.trim().charAt(0))}</span>`;
+  logo.innerHTML = `<span>${esc(b.name.trim().charAt(0))}</span>`;
+  imageSrc(b.logo).then((src) => { if (src) logo.innerHTML = `<img src="${src}" alt="${esc(b.name)}">`; });
 
   const I = {
     whatsapp: '<path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8a10.6 10.6 0 0 1-4.1-3.7c-.3-.5-1-1.5-1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2c.1.2.1.4 0 .6l-.4.6c-.2.2-.3.4-.1.7.2.3.8 1.3 1.7 2 1.1 1 2 1.3 2.3 1.4.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l2 .9c.3.2.5.2.5.4.1.1.1.7-.1 1.3Z"/>',
@@ -27,22 +29,24 @@ function renderHeader() {
   };
   const icon = (k, href, label) => `<a href="${href}" target="_blank" rel="noopener" aria-label="${label}"><svg viewBox="0 0 24 24">${I[k]}</svg></a>`;
   const links = [];
-  if (b.whatsapp) links.push(icon('whatsapp', `https://wa.me/${encodeURIComponent(b.whatsapp)}`, 'וואטסאפ'));
-  if (b.phone) links.push(icon('phone', `tel:${encodeURIComponent(b.phone)}`, 'טלפון'));
-  if (b.instagram) links.push(icon('instagram', `https://instagram.com/${encodeURIComponent(b.instagram)}`, 'אינסטגרם'));
-  if (b.tiktok) links.push(icon('tiktok', `https://www.tiktok.com/@${encodeURIComponent(b.tiktok.replace(/^@/, ''))}`, 'טיקטוק'));
-  if (b.address) links.push(icon('waze', `https://waze.com/ul?q=${encodeURIComponent(b.address)}`, 'ניווט ב-Waze'));
+  const L = socialLinks(b);
+  const names = { whatsapp: 'וואטסאפ', phone: 'טלפון', instagram: 'אינסטגרם', tiktok: 'טיקטוק', waze: 'ניווט ב-Waze' };
+  for (const k of Object.keys(names)) if (L[k]) links.push(icon(k, esc(L[k]), names[k]));
   document.getElementById('bizLinks').innerHTML = links.join('');
 
   // גלריה
   const g = (b.gallery || []).filter(Boolean);
   const gal = document.getElementById('gallery');
   gal.hidden = !g.length;
-  gal.innerHTML = g.slice(0, g.length > 5 ? 4 : 5).map((src, i) => `<img src="${esc(src)}" data-i="${i}" alt="" loading="lazy">`).join('') +
-    (g.length > 5 ? `<span class="more" data-i="4" style="background-image:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),url('${encodeURI(g[4])}');background-size:cover">🖼️ ${g.length - 4}</span>` : '');
+  gal.dataset.n = Math.min(g.length, 5);
+  gal.innerHTML = g.slice(0, g.length > 5 ? 4 : 5).map((_, i) => `<img data-i="${i}" alt="">`).join('') +
+    (g.length > 5 ? `<span class="more" data-i="4">🖼️ ${g.length - 4}</span>` : '');
+  gal.querySelectorAll('img').forEach((el) => imageSrc(g[+el.dataset.i]).then((src) => { if (src) el.src = src; }));
+  const more = gal.querySelector('.more');
+  if (more) imageSrc(g[4]).then((src) => { if (src) more.style.cssText = `background-image:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),url("${src}");background-size:cover`; });
   const lb = document.getElementById('lb'), lbImg = document.getElementById('lbImg');
   let cur = 0;
-  const show = (i) => { cur = (i + g.length) % g.length; lbImg.src = g[cur]; lb.hidden = false; };
+  const show = (i) => { cur = (i + g.length) % g.length; lbImg.src = ''; lb.hidden = false; imageSrc(g[cur]).then((src) => (lbImg.src = src)); };
   gal.querySelectorAll('[data-i]').forEach((el) => (el.onclick = () => show(+el.dataset.i)));
   lb.onclick = (e) => { if (e.target === lbImg && g.length > 1) show(cur + 1); else lb.hidden = true; };
   document.getElementById('myAppts').onclick = () => go('mine');
