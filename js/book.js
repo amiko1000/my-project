@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795904230';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795904718';
 
 let data = null;
 const app = document.getElementById('app');
@@ -50,6 +50,7 @@ function renderHeader() {
   gal.querySelectorAll('[data-i]').forEach((el) => (el.onclick = () => show(+el.dataset.i)));
   lb.onclick = (e) => { if (e.target === lbImg && g.length > 1) show(cur + 1); else lb.hidden = true; };
   document.getElementById('myAppts').onclick = () => go('mine');
+  renderOwner();
   document.getElementById('share').onclick = async () => {
     const url = location.href.split('#')[0];
     try { if (navigator.share) return await navigator.share({ title: b.name, text: `קביעת תור ב-${b.name}`, url }); } catch { return; }
@@ -226,8 +227,56 @@ const bind = {
 };
 
 app.innerHTML = '<p class="muted" style="text-align:center">טוען...</p>';
+// ---------- מצב בעל העסק: עריכה ישירות מהעמוד ----------
+let owner = false;
+const toast = (t) => { const el = document.getElementById('toast'); el.textContent = t; el.hidden = !t; };
+async function saveBiz(msg = '✓ נשמר') {
+  try { await saveSettings(); toast(msg); setTimeout(() => toast(''), 1800); renderHeader(); }
+  catch (e) { console.error(e); toast(''); alert('השמירה נכשלה'); }
+}
+async function upload(file, kind) {
+  toast('מעלה תמונה...');
+  try { return await uploadImage(file, kind); } catch (e) { toast(''); alert(e.message || 'ההעלאה נכשלה'); throw e; }
+}
+function renderOwner() {
+  for (const id of ['toCal', 'paint', 'cam', 'editLinks', 'galEdit', 'ownerBar']) document.getElementById(id).hidden = !owner;
+  document.body.classList.toggle('owner', owner);
+  // במצב בעלים מציגים את הגלריה גם כשהיא ריקה, כדי שיהיה לאן להוסיף
+  const gal = document.getElementById('gallery');
+  if (owner && gal.hidden) { gal.hidden = false; gal.dataset.n = 0; gal.innerHTML = '<span class="gal-empty">אין עדיין תמונות בגלריה</span>'; }
+  document.getElementById('ownerName').textContent = data.business.name;
+}
+function bindOwner() {
+  document.getElementById('logoFile').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const ref = await upload(f, 'logo'); await deleteImage(data.business.logo); data.business.logo = ref; saveBiz(); e.target.value = '';
+  };
+  document.getElementById('galFile').onchange = async (e) => {
+    const files = [...e.target.files]; if (!files.length) return;
+    for (const f of files) data.business.gallery = [...(data.business.gallery || []), await upload(f, 'gallery')];
+    saveBiz(); e.target.value = '';
+  };
+  const sheet = document.getElementById('paintSheet');
+  document.getElementById('paint').onclick = () => { document.getElementById('colorPick').value = data.business.color || '#f26522'; sheet.hidden = false; };
+  document.getElementById('sheetClose').onclick = () => (sheet.hidden = true);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.hidden = true; };
+  document.getElementById('coverFile').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return; sheet.hidden = true;
+    const ref = await upload(f, 'cover'); await deleteImage(data.business.cover); data.business.cover = ref; saveBiz(); e.target.value = '';
+  };
+  document.getElementById('coverRemove').onclick = async () => {
+    sheet.hidden = true; await deleteImage(data.business.cover); data.business.cover = ''; saveBiz();
+  };
+  const cp = document.getElementById('colorPick');
+  cp.oninput = () => document.documentElement.style.setProperty('--primary', cp.value);
+  cp.onchange = () => { data.business.color = cp.value; saveBiz(); };
+  document.getElementById('logoutBtn').onclick = async () => { await adminLogout(); owner = false; renderHeader(); };
+}
+
 init().then((d) => {
   data = d; renderHeader(); render();
+  bindOwner();
+  watchAdmin((ok) => { owner = ok; renderHeader(); });
   // רענון אוטומטי כשמשהו משתנה (למשל תור שנתפס), בלי לאבד טופס שממלאים
   onChange(() => { renderHeader(); if (['service', 'staff', 'time', 'mine'].includes(state.step)) render(); });
 }).catch((e) => { console.error(e); app.innerHTML = '<p class="muted" style="text-align:center">שגיאה בטעינה. רעננו את הדף.</p>'; });

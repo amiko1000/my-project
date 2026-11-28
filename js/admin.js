@@ -1,11 +1,11 @@
-import { ADMIN_EMAIL } from './config.js?v=1795904230';
-import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795904230';
+import { ADMIN_EMAIL } from './config.js?v=1795904718';
+import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795904718';
 
 let data = null;
 let isAdmin = false;
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let tab = 'appts';
+let tab = ['appts', 'services', 'staff', 'hours', 'images', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'appts';
 let day = ymd(new Date());
 const commit = async () => {
   render();

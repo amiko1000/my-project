@@ -114,3 +114,26 @@ label.btn { display: block; }
 .gallery[data-n="2"] img:first-child { grid-row: auto; }
 .gallery[data-n="3"] { grid-template-columns: 2fr 1fr; }
 .gallery[data-n="4"] img:last-child { grid-column: 2 / span 2; }
+
+/* מצב בעל העסק בעמוד העסק */
+.owner-btn { position: absolute; z-index: 2; border: 0; cursor: pointer; font: inherit; text-decoration: none; color: var(--text);
+  background: rgba(255,255,255,.92); box-shadow: 0 2px 8px rgba(0,0,0,.15); display: grid; place-items: center; }
+.owner-btn[hidden] { display: none; }
+.to-cal { top: 16px; right: 16px; height: 52px; padding: 0 18px; border-radius: 26px; font-weight: 600; }
+.paint { bottom: 84px; right: 16px; width: 48px; height: 48px; border-radius: 14px; font-size: 22px; background: #1f3a5f; color: #fff; }
+.logo-wrap { position: relative; width: 120px; margin: 0 auto; }
+.cam { top: -46px; left: -10px; width: 44px; height: 44px; border-radius: 50%; font-size: 20px; margin: 0; }
+.gal-wrap { position: relative; }
+.gal-edit { bottom: 24px; right: 12px; padding: 8px 14px; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-weight: 600; margin: 0; }
+.gal-empty { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; place-items: center; color: var(--muted); background: var(--card); border: 1px dashed var(--border); border-radius: 24px; }
+.owner-chip { display: inline-block; margin-top: 12px; font-size: 14px; color: var(--primary); text-decoration: none; }
+.owner-chip[hidden] { display: none; }
+.owner-bar { display: flex; gap: 16px; align-items: center; margin: 0 4px 14px; }
+.owner-bar[hidden] { display: none; }
+.owner-bar b { flex: 1; }
+.owner-bar a, .owner-bar button { color: var(--muted); background: none; border: 0; font: inherit; cursor: pointer; text-decoration: none; padding: 0; }
+.sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.sheet[hidden] { display: none; }
+.sheet .card { width: 100%; max-width: 640px; margin: 0; border-radius: 20px 20px 0 0; }
+.toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: #1d2130; color: #fff; padding: 10px 18px; border-radius: 999px; z-index: 30; }
+.toast[hidden] { display: none; }
