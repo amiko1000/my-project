@@ -5,7 +5,7 @@ service cloud.firestore {
     // כתובת ה-Gmail של בעל העסק (זהה ל-ADMIN_EMAIL ב-js/config.js)
     function isAdmin() {
       return request.auth != null && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() == 'ADMIN_EMAIL_HERE';
+        && request.auth.token.email.lower() == 'amiko1000@gmail.com';
     }
     function isTime(t) { return t is string && t.matches('^[0-2][0-9]:[0-5][0-9]$'); }
 

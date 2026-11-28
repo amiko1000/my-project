@@ -11,4 +11,4 @@ export const FIREBASE_CONFIG = {
 
 // כתובת ה-Gmail של בעל העסק — רק היא תוכל להיכנס לפאנל הניהול.
 // חייבת להיות זהה לכתובת שבקובץ firestore.rules
-export const ADMIN_EMAIL = '';
+export const ADMIN_EMAIL = 'amiko1000@gmail.com';

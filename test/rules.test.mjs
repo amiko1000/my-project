@@ -2,7 +2,7 @@ import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebas
 import { readFileSync } from 'fs';
 import { doc, setDoc, getDoc, getDocs, collection, updateDoc, writeBatch } from 'firebase/firestore';
 import { createHash } from 'crypto';
-const env = await initializeTestEnvironment({ projectId: 'demo-x', firestore: { rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8").replace("ADMIN_EMAIL_HERE", "boss@test.com"), host: '127.0.0.1', port: 8080 } });
+const env = await initializeTestEnvironment({ projectId: 'demo-x', firestore: { rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8").replace("amiko1000@gmail.com", "boss@test.com"), host: '127.0.0.1', port: 8080 } });
 const anon = env.unauthenticatedContext().firestore();
 const admin = env.authenticatedContext('a', { email: 'boss@test.com', email_verified: true }).firestore();
 const hacker = env.authenticatedContext('h', { email: 'x@test.com', email_verified: true }).firestore();
