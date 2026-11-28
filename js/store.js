@@ -246,13 +246,15 @@ export function imageSrc(ref) {
 const handle = (v) => String(v || '').trim().replace(/^https?:\/\/(www\.)?[^/]+\//, '').replace(/^@/, '').replace(/[/?#].*$/, '');
 export function socialLinks(b) {
   const digits = (v) => String(v || '').replace(/\D/g, '');
+  // קישור מלא (https://...) תמיד מנצח — אחרת בונים קישור מהערך
+  const link = (v) => /^https?:\/\//i.test(String(v || '').trim()) ? String(v).trim() : '';
   const wa = digits(b.whatsapp || b.phone).replace(/^0/, '972');
   return {
-    whatsapp: wa ? `https://wa.me/${wa}` : '',
+    whatsapp: link(b.whatsapp) || (wa ? `https://wa.me/${wa}` : ''),
     phone: digits(b.phone) ? `tel:${digits(b.phone)}` : '',
-    instagram: b.instagram ? `https://instagram.com/${encodeURIComponent(handle(b.instagram))}` : '',
-    tiktok: b.tiktok ? `https://www.tiktok.com/@${encodeURIComponent(handle(b.tiktok))}` : '',
-    waze: /^https?:\/\//.test(b.waze || '') ? b.waze : (b.waze || b.address) ? `https://waze.com/ul?q=${encodeURIComponent(b.waze || b.address)}&navigate=yes` : '',
+    instagram: link(b.instagram) || (b.instagram ? `https://instagram.com/${encodeURIComponent(handle(b.instagram))}` : ''),
+    tiktok: link(b.tiktok) || (b.tiktok ? `https://www.tiktok.com/@${encodeURIComponent(handle(b.tiktok))}` : ''),
+    waze: link(b.waze) || ((b.waze || b.address) ? `https://waze.com/ul?q=${encodeURIComponent(b.waze || b.address)}&navigate=yes` : ''),
   };
 }
 
