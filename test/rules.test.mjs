@@ -1,17 +1,15 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
 import { doc, setDoc, getDoc, getDocs, collection, updateDoc, writeBatch } from 'firebase/firestore';
-import { createHash } from 'crypto';
 const env = await initializeTestEnvironment({ projectId: 'demo-x', firestore: { rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8").replace("amiko1000@gmail.com", "boss@test.com"), host: '127.0.0.1', port: 8080 } });
 const anon = env.unauthenticatedContext().firestore();
 const admin = env.authenticatedContext('a', { email: 'boss@test.com', email_verified: true }).firestore();
 const hacker = env.authenticatedContext('h', { email: 'x@test.com', email_verified: true }).firestore();
-const key = 'secretkey123';
-const hash = createHash('sha256').update(key).digest('base64');
-const slot = { serviceId: 's1', staffId: 'p1', date: '2026-12-01', start: '10:00', end: '10:30', status: 'booked', createdAt: 1, cancelHash: hash };
+const key = 'k'.repeat(36);
+const slot = { serviceId: 's1', staffId: 'p1', date: '2026-12-01', start: '10:00', end: '10:30', status: 'booked', createdAt: 1 };
 const cust = { name: 'ישראל', phone: '0501234567', notes: '' };
 const t = async (name, p) => { try { await p; console.log('✓', name); } catch (e) { console.log('✗', name, e.message); process.exitCode = 1; } };
-const book = (db, id, s = slot, c = cust) => { const b = writeBatch(db); b.set(doc(db, 'slots', id), s); b.set(doc(db, 'customers', id), c); return b.commit(); };
+const book = (db, id, s = slot, c = cust, k = key + id) => { const b = writeBatch(db); b.set(doc(db, 'slots', id), s); b.set(doc(db, 'customers', id), c); b.set(doc(db, 'cancelKeys', k), { slot: id }); return b.commit(); };
 
 await t('customer can book', assertSucceeds(book(anon, 'a1')));
 await t('slot alone (no customer) rejected', assertFails(setDoc(doc(anon, 'slots', 'a2'), slot)));
@@ -25,9 +23,12 @@ await t('admin reads customers', assertSucceeds(getDocs(collection(admin, 'custo
 await t('overwrite customer rejected', assertFails(setDoc(doc(anon, 'customers', 'a1'), { ...cust, name: 'x' })));
 await t('cancel with wrong key rejected', assertFails(updateDoc(doc(anon, 'slots', 'a1'), { status: 'cancelled', cancelKey: 'nope' })));
 await t('cancel without key rejected', assertFails(updateDoc(doc(anon, 'slots', 'a1'), { status: 'cancelled' })));
-await t('change time with key rejected', assertFails(updateDoc(doc(anon, 'slots', 'a1'), { start: '11:00', cancelKey: key })));
-await t('cancel with right key works', assertSucceeds(updateDoc(doc(anon, 'slots', 'a1'), { status: 'cancelled', cancelKey: key })));
+await t('change time with key rejected', assertFails(updateDoc(doc(anon, 'slots', 'a1'), { start: '11:00', cancelKey: key + 'a1' })));
+await t('cancel with right key works', assertSucceeds(updateDoc(doc(anon, 'slots', 'a1'), { status: 'cancelled', cancelKey: key + 'a1' })));
 await t('admin cancels any', assertSucceeds(book(anon, 'a5').then(() => updateDoc(doc(admin, 'slots', 'a5'), { status: 'cancelled' }))));
+await t('key of other booking cannot cancel', assertFails(book(anon, 'a6').then(() => updateDoc(doc(anon, 'slots', 'a6'), { status: 'cancelled', cancelKey: key + 'a1' }))));
+await t('cannot read cancel keys', assertFails(getDocs(collection(anon, 'cancelKeys'))));
+await t('cannot add key for existing booking', assertFails(setDoc(doc(anon, 'cancelKeys', 'z'.repeat(40)), { slot: 'a6' })));
 await t('public cannot edit config', assertFails(setDoc(doc(anon, 'config', 'main'), { x: 1 })));
 await t('other user cannot edit config', assertFails(setDoc(doc(hacker, 'config', 'main'), { x: 1 })));
 await t('admin edits config', assertSucceeds(setDoc(doc(admin, 'config', 'main'), { x: 1 })));

@@ -47,7 +47,6 @@ import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js';
 
 // מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
 export const cloud = !!FIREBASE_CONFIG.apiKey;
-const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
 let fb = null;            // מודולי Firebase אחרי טעינה
 let data = null;          // כל הנתונים בזיכרון
 const listeners = new Set();
@@ -72,9 +71,9 @@ const local = {
 // ---------- טעינה ----------
 export async function init({ admin = false } = {}) {
   if (!cloud) { data = merge(local.read()); emit(); return data; }
-  const [app, fs, auth] = await Promise.all(['firebase-app', 'firebase-firestore', 'firebase-auth'].map((m) => import(`${SDK}/${m}.js`)));
-  const fApp = app.initializeApp(FIREBASE_CONFIG);
-  fb = { ...fs, ...auth, db: fs.getFirestore(fApp), auth: auth.getAuth(fApp) };
+  const sdk = await import('./vendor/firebase.js'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
+  const fApp = sdk.initializeApp(FIREBASE_CONFIG);
+  fb = { ...sdk, db: sdk.getFirestore(fApp), auth: sdk.getAuth(fApp) };
   data = merge();
   const snap = await fb.getDoc(fb.doc(fb.db, 'config', 'main'));
   if (snap.exists()) Object.assign(data, merge(snap.data()), { appointments: [] });
@@ -102,7 +101,6 @@ const MY = 'my-bookings';
 export const myBookings = () => { try { return JSON.parse(localStorage.getItem(MY)) || []; } catch { return []; } };
 const addMine = (b) => { try { localStorage.setItem(MY, JSON.stringify([...myBookings(), b])); } catch {} };
 const randKey = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join('');
-const sha = async (s) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))));
 
 export async function book(a) {
   const key = randKey();
@@ -115,8 +113,9 @@ export async function book(a) {
   } else {
     const ref = fb.doc(fb.collection(fb.db, 'slots')); id = ref.id;
     const batch = fb.writeBatch(fb.db);
-    batch.set(ref, { ...slot, cancelHash: await sha(key) });
+    batch.set(ref, slot);
     batch.set(fb.doc(fb.db, 'customers', id), priv);
+    batch.set(fb.doc(fb.db, 'cancelKeys', key), { slot: id }); // מפתח סודי לביטול — רק מי שקבע את התור יודע אותו
     await batch.commit();
   }
   addMine({ id, key });

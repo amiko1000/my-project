@@ -18,18 +18,17 @@ service cloud.firestore {
     // תורים בלי פרטים אישיים — כולם רואים, כדי לחשב שעות פנויות
     match /slots/{id} {
       allow read: if true;
-      allow create: if request.resource.data.keys().hasOnly(['serviceId', 'staffId', 'date', 'start', 'end', 'status', 'createdAt', 'cancelHash'])
+      allow create: if request.resource.data.keys().hasOnly(['serviceId', 'staffId', 'date', 'start', 'end', 'status', 'createdAt'])
         && request.resource.data.status == 'booked'
         && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && isTime(request.resource.data.start) && isTime(request.resource.data.end)
-        && request.resource.data.cancelHash is string
         && existsAfter(/databases/$(database)/documents/customers/$(id));
       // לקוח מבטל רק עם המפתח הסודי שקיבל כשקבע את התור
       allow update: if isAdmin() || (
         resource.data.status == 'booked'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelKey'])
         && request.resource.data.status == 'cancelled'
-        && hashing.sha256(request.resource.data.cancelKey).toBase64() == resource.data.cancelHash);
+        && get(/databases/$(database)/documents/cancelKeys/$(request.resource.data.cancelKey)).data.slot == id);
       allow delete: if isAdmin();
     }
 
@@ -41,6 +40,15 @@ service cloud.firestore {
         && request.resource.data.notes is string && request.resource.data.notes.size() < 500
         && !exists(/databases/$(database)/documents/customers/$(id))
         && getAfter(/databases/$(database)/documents/slots/$(id)).data.status == 'booked';
+      allow read, update, delete: if isAdmin();
+    }
+
+    // מפתחות ביטול — אף אחד לא יכול לקרוא אותם, רק ליצור יחד עם תור חדש
+    match /cancelKeys/{key} {
+      allow create: if key.size() >= 32 && request.resource.data.keys().hasOnly(['slot'])
+        && !exists(/databases/$(database)/documents/cancelKeys/$(key))
+        && getAfter(/databases/$(database)/documents/slots/$(request.resource.data.slot)).data.status == 'booked'
+        && !exists(/databases/$(database)/documents/slots/$(request.resource.data.slot));
       allow read, update, delete: if isAdmin();
     }
   }
