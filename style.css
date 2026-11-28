@@ -166,3 +166,8 @@ label.btn { display: block; }
   background: var(--primary); color: #fff; font: inherit; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.2); cursor: pointer; }
 .install-btn[hidden] { display: none; }
 @media (display-mode: standalone) { footer { display: none; } }
+/* כפתורי התקנה מוצגים רק כשאפשר להתקין */
+body:not(.can-install) .install-btn, body:not(.can-install) .install-card { display: none; }
+.install-card { display: grid; gap: 4px; padding: 14px; border-radius: 14px; background: var(--primary-soft); text-align: center; }
+.install-card .btn { margin-top: 6px; }
+footer { padding-bottom: 90px; }

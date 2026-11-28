@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795909895';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795910275';
 
 let data = null;
 const app = document.getElementById('app');
@@ -58,9 +58,14 @@ function renderHeader() {
   };
   const a11y = document.getElementById('a11yPanel');
   document.getElementById('a11y').onclick = () => (a11y.hidden = !a11y.hidden);
-  const setA = (k) => { document.body.classList.toggle(k); try { localStorage.setItem('a11y', document.body.className); } catch {} };
-  a11y.querySelectorAll('[data-a]').forEach((x) => (x.onclick = () => x.dataset.a === 'reset' ? (document.body.className = '', setA('x'), setA('x')) : setA(x.dataset.a)));
-  try { document.body.className = localStorage.getItem('a11y') || ''; } catch {}
+  // נגישות: משנים רק את המחלקות של הנגישות, לא נוגעים במחלקות אחרות של העמוד
+  const A11Y = ['big', 'contrast', 'links'];
+  const saveA = () => { try { localStorage.setItem('a11y', A11Y.filter((k) => document.body.classList.contains(k)).join(' ')); } catch {} };
+  a11y.querySelectorAll('[data-a]').forEach((x) => (x.onclick = () => {
+    if (x.dataset.a === 'reset') A11Y.forEach((k) => document.body.classList.remove(k)); else document.body.classList.toggle(x.dataset.a);
+    saveA();
+  }));
+  try { const saved = (localStorage.getItem('a11y') || '').split(' '); A11Y.forEach((k) => document.body.classList.toggle(k, saved.includes(k))); } catch {}
 }
 
 const stepsBar = () => { const STEPS = data.staff.length > 1 ? ['service', 'staff', 'time', 'details'] : ['service', 'time', 'details'];
@@ -147,6 +152,8 @@ function vDone() {
       <a class="btn ghost" href="${gcal}" target="_blank">📅 הוספה ליומן Google</a>
       <button class="btn ghost" id="ics">📥 הוספה ליומן (קובץ)</button>
       ${data.business.whatsapp ? `<a class="btn ghost" href="${wa}" target="_blank">💬 שליחת אישור בוואטסאפ</a>` : ''}
+      <div class="install-card"><b>📲 בפעם הבאה — בלחיצה אחת</b><span class="muted">התקינו את האפליקציה שלנו למסך הבית</span>
+        <button class="btn install-cta">התקנת האפליקציה</button></div>
       <button class="btn" id="again">קביעת תור נוסף</button>
     </div></div>`;
 }
