@@ -46,10 +46,20 @@ function renderHeader() {
   gal.querySelectorAll('[data-i]').forEach((el) => (el.onclick = () => show(+el.dataset.i)));
   lb.onclick = (e) => { if (e.target === lbImg && g.length > 1) show(cur + 1); else lb.hidden = true; };
   document.getElementById('myAppts').onclick = () => go('mine');
+  document.getElementById('share').onclick = async () => {
+    const url = location.href.split('#')[0];
+    try { if (navigator.share) return await navigator.share({ title: b.name, text: `קביעת תור ב-${b.name}`, url }); } catch { return; }
+    try { await navigator.clipboard.writeText(url); alert('הקישור הועתק ✓'); } catch { prompt('העתיקו את הקישור:', url); }
+  };
+  const a11y = document.getElementById('a11yPanel');
+  document.getElementById('a11y').onclick = () => (a11y.hidden = !a11y.hidden);
+  const setA = (k) => { document.body.classList.toggle(k); try { localStorage.setItem('a11y', document.body.className); } catch {} };
+  a11y.querySelectorAll('[data-a]').forEach((x) => (x.onclick = () => x.dataset.a === 'reset' ? (document.body.className = '', setA('x'), setA('x')) : setA(x.dataset.a)));
+  try { document.body.className = localStorage.getItem('a11y') || ''; } catch {}
 }
 
-const STEPS = ['service', 'staff', 'time', 'details'];
-const stepsBar = () => `<div class="steps">${STEPS.map((s, i) => `<span class="${i <= STEPS.indexOf(state.step) ? 'on' : ''}"></span>`).join('')}</div>`;
+const stepsBar = () => { const STEPS = data.staff.length > 1 ? ['service', 'staff', 'time', 'details'] : ['service', 'time', 'details'];
+  return `<div class="steps">${STEPS.map((s, i) => `<span class="${i <= STEPS.indexOf(state.step) ? 'on' : ''}"></span>`).join('')}</div>`; };
 const backBtn = (to) => `<button class="back" data-back="${to}">→ חזרה</button>`;
 
 function go(step) { state.step = step; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
@@ -91,7 +101,7 @@ function vTime() {
   }
   if (!state.date || !days.find((x) => x.key === state.date && x.has)) state.date = days.find((x) => x.has)?.key || null;
   const slots = state.date ? slotsFor(state.date) : [];
-  return `${stepsBar()}<div class="card">${backBtn('staff')}<h2>מתי נוח לכם?</h2>
+  return `${stepsBar()}<div class="card">${backBtn(staffFor(data, state.serviceId).length > 1 ? 'staff' : 'service')}<h2>מתי נוח לכם?</h2>
     <div class="days">${days.map(({ d, key, has }) => `<button class="day ${key === state.date ? 'sel' : ''}" data-date="${key}" ${has ? '' : 'disabled'}>
       <small>${DAY_NAMES[d.getDay()]}</small><b>${d.getDate()}</b><small>${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}</small></button>`).join('')}</div>
     ${slots.length ? `<div class="slots">${slots.map(([t, pid]) => `<button class="slot" data-time="${t}" data-staff="${pid}">${t}</button>`).join('')}</div>`
@@ -106,7 +116,7 @@ function summary() {
   const d = parseYmd(state.date);
   return `<div class="summary">
     <div><span>שירות</span><b>${esc(s.name)}</b></div>
-    <div><span>אצל</span><b>${esc(p?.name)}</b></div>
+    ${data.staff.length > 1 ? `<div><span>אצל</span><b>${esc(p?.name)}</b></div>` : ''}
     <div><span>תאריך</span><b>יום ${DAY_NAMES[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}</b></div>
     <div><span>שעה</span><b>${state.time}</b></div>
     <div><span>מחיר</span><b>₪${s.price}</b></div></div>`;

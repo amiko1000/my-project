@@ -83,3 +83,15 @@ footer a { color: var(--muted); }
 .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.9); display: grid; place-items: center; z-index: 10; }
 .lightbox[hidden] { display: none; }
 .lightbox img { max-width: 94vw; max-height: 88vh; border-radius: 12px; }
+
+/* שיתוף ונגישות */
+.cover { position: relative; }
+.share { position: absolute; top: 16px; left: 16px; width: 52px; height: 52px; border: 0; border-radius: 16px; background: rgba(255,255,255,.9); display: grid; place-items: center; cursor: pointer; }
+.share svg, .a11y svg { width: 26px; height: 26px; }
+.a11y { position: fixed; bottom: 16px; left: 16px; width: 56px; height: 56px; border-radius: 50%; border: 4px solid #fff; background: #1f3a5f; z-index: 5; display: grid; place-items: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.a11y svg { fill: #fff; }
+.a11y-panel { position: fixed; bottom: 84px; left: 16px; width: 240px; z-index: 6; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+.a11y-panel[hidden] { display: none; }
+body.big { font-size: 120%; }
+body.contrast { --bg: #000; --card: #000; --text: #fff; --muted: #ff0; --border: #fff; --primary: #ff0; }
+body.links a, body.links button { text-decoration: underline; outline: 2px solid var(--primary); }

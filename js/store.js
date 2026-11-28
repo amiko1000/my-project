@@ -1,11 +1,11 @@
 // שכבת נתונים — כרגע נשמר בדפדפן (localStorage). בשלב הבא אפשר להחליף לשרת/Firebase.
-const KEY = 'booking-data-v1';
+const KEY = 'booking-data-v2';
 
 const DEFAULTS = {
   business: {
-    name: 'העסק שלי',
+    name: 'Amiad-barber',
     about: 'ברוכים הבאים! קבעו תור בקלות בכמה לחיצות.',
-    address: 'רחוב הדוגמה 1, תל אביב',
+    address: "עין שמש 9, גני תקווה, קומה ראשונה מש' אלעזר",
     phone: '0500000000',
     whatsapp: '972500000000',
     instagram: '',
@@ -26,8 +26,7 @@ const DEFAULTS = {
     { id: 's3', name: 'צבע', duration: 90, price: 250, desc: 'כולל חפיפה' },
   ],
   staff: [
-    { id: 'p1', name: 'דני', services: ['s1', 's2', 's3'] },
-    { id: 'p2', name: 'מיכל', services: ['s1', 's3'] },
+    { id: 'p1', name: 'עמיעד', services: ['s1', 's2', 's3'] },
   ],
   // 0=ראשון ... 6=שבת. ריק = סגור
   hours: {

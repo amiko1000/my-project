@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="cover" id="cover"></div>
+  <div class="cover" id="cover"><button class="share" id="share" aria-label="שיתוף"><svg viewBox="0 0 24 24"><path d="M12 3l5 5-1.4 1.4L13 6.8V15h-2V6.8L8.4 9.4 7 8l5-5Zm-7 13h2v3h10v-3h2v5H5v-5Z"/></svg></button></div>
   <header class="profile">
     <div class="logo" id="logo"></div>
     <h1 id="bizName"></h1>
@@ -20,6 +20,10 @@
     <button class="pill" id="myAppts">כדי לצפות בתורים שלך, לחצו כאן</button>
   </div>
   <main class="wrap" id="app"></main>
+  <button class="a11y" id="a11y" aria-label="נגישות"><svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm9 7h-6v13h-2v-6h-2v6H9V9H3V7h18v2Z"/></svg></button>
+  <div class="a11y-panel card" id="a11yPanel" hidden><h2>נגישות</h2><div class="list">
+    <button class="opt" data-a="big">🔠 הגדלת טקסט</button><button class="opt" data-a="contrast">◐ ניגודיות גבוהה</button>
+    <button class="opt" data-a="links">🔗 הדגשת קישורים</button><button class="opt" data-a="reset">↺ איפוס</button></div></div>
   <div class="lightbox" id="lb" hidden><img id="lbImg" alt=""></div>
   <footer><a href="admin.html">כניסת בעל העסק</a></footer>
   <script type="module" src="js/book.js"></script>
