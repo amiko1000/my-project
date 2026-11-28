@@ -140,8 +140,25 @@ export async function adminLogin(pin) {
     if (pin !== data.business.adminPin) throw new Error('קוד שגוי');
     try { sessionStorage.setItem('admin', '1'); } catch {} return;
   }
-  const res = await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider());
-  if (res.user.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) { await fb.signOut(fb.auth); throw new Error('החשבון הזה לא מורשה לניהול'); }
+  const provider = new fb.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  let res;
+  try { res = await fb.signInWithPopup(fb.auth, provider); }
+  catch (e) {
+    const msg = {
+      'auth/popup-blocked': 'הדפדפן חסם את חלון הכניסה. אפשרו חלונות קופצים לאתר ונסו שוב.',
+      'auth/popup-closed-by-user': 'חלון הכניסה נסגר לפני שהכניסה הסתיימה. נסו שוב.',
+      'auth/cancelled-popup-request': 'חלון הכניסה נסגר. נסו שוב.',
+      'auth/unauthorized-domain': `הכתובת ${location.hostname} לא מאושרת ב-Firebase (Authentication ← Settings ← Authorized domains).`,
+      'auth/operation-not-allowed': 'הכניסה עם Google לא מופעלת ב-Firebase (Authentication ← Sign-in method ← Google ← Enable).',
+      'auth/web-storage-unsupported': 'הדפדפן הזה לא תומך בכניסה. פתחו את האתר ב-Chrome.',
+    }[e.code];
+    throw new Error(msg || `הכניסה נכשלה (${e.code || e.message})`);
+  }
+  if (res.user.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+    const who = res.user.email; await fb.signOut(fb.auth);
+    throw new Error(`נכנסת עם ${who}, אבל רק ${ADMIN_EMAIL} מורשה לניהול. נסו שוב ובחרו את החשבון הנכון.`);
+  }
 }
 export async function adminLogout() { if (cloud) await fb.signOut(fb.auth); try { sessionStorage.removeItem('admin'); } catch {} }
 
