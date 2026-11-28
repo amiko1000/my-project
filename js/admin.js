@@ -95,7 +95,10 @@ const views = {
     const f = (k, l, t = 'text') => `<label>${l}</label><input name="${k}" type="${t}" value="${esc(b[k])}">`;
     return `<div class="card"><h2>פרטי העסק</h2><form id="sf">
       ${f('name', 'שם העסק')}${f('about', 'תיאור קצר')}${f('address', 'כתובת')}${f('phone', 'טלפון', 'tel')}
-      ${f('whatsapp', 'וואטסאפ (פורמט בינלאומי: 9725...)', 'tel')}${f('instagram', 'שם משתמש באינסטגרם')}
+      ${f('whatsapp', 'וואטסאפ (פורמט בינלאומי: 9725...)', 'tel')}${f('instagram', 'שם משתמש באינסטגרם')}${f('tiktok', 'שם משתמש בטיקטוק')}
+      <h2 style="margin-top:18px">עיצוב</h2>
+      ${f('color', 'צבע ראשי', 'color')}${f('logo', 'קישור לתמונת לוגו', 'url')}${f('cover', 'קישור לתמונת רקע', 'url')}
+      <label>גלריה — קישור לתמונה בכל שורה</label><textarea name="gallery" rows="4" dir="ltr">${esc((b.gallery || []).join('\n'))}</textarea>
       <h2 style="margin-top:18px">חוקי הזמנה</h2>
       ${f('slotStep', 'מרווח בין תורים (דק׳)', 'number')}${f('maxDaysAhead', 'כמה ימים קדימה אפשר להזמין', 'number')}
       ${f('minNoticeMinutes', 'זמן מינימלי לפני תור (דק׳)', 'number')}${f('cancelHoursBefore', 'ביטול עצמי עד X שעות לפני', 'number')}
@@ -158,6 +161,7 @@ const binds = {
   settings() {
     document.getElementById('sf').onsubmit = (e) => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      f.gallery = f.gallery.split('\n').map((x) => x.trim()).filter((x) => /^https?:\/\//.test(x));
       for (const k of ['slotStep', 'maxDaysAhead', 'minNoticeMinutes', 'cancelHoursBefore']) f[k] = Math.max(0, +f[k]) || data.business[k];
       Object.assign(data.business, f); commit(); alert('נשמר ✓');
     };

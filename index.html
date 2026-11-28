@@ -7,12 +7,20 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="hero">
+  <div class="cover" id="cover"></div>
+  <header class="profile">
+    <div class="logo" id="logo"></div>
     <h1 id="bizName"></h1>
-    <p id="bizAbout"></p>
-    <div class="links" id="bizLinks"></div>
+    <p class="addr" id="bizAddr"></p>
+    <p class="muted" id="bizAbout"></p>
+    <div class="icons" id="bizLinks"></div>
   </header>
+  <div class="wrap">
+    <div class="gallery" id="gallery"></div>
+    <button class="pill" id="myAppts">כדי לצפות בתורים שלך, לחצו כאן</button>
+  </div>
   <main class="wrap" id="app"></main>
+  <div class="lightbox" id="lb" hidden><img id="lbImg" alt=""></div>
   <footer><a href="admin.html">כניסת בעל העסק</a></footer>
   <script type="module" src="js/book.js"></script>
 </body>

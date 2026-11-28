@@ -9,6 +9,11 @@ const DEFAULTS = {
     phone: '0500000000',
     whatsapp: '972500000000',
     instagram: '',
+    tiktok: '',
+    logo: '',     // קישור לתמונת לוגו
+    cover: '',    // קישור לתמונת רקע
+    color: '#f26522',
+    gallery: [],  // קישורים לתמונות
     adminPin: '1234',
     slotStep: 15,          // דקות בין תחילת תורים אפשריים
     maxDaysAhead: 30,      // כמה ימים קדימה אפשר להזמין
@@ -42,7 +47,7 @@ const DEFAULTS = {
 export function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...structuredClone(DEFAULTS), ...JSON.parse(raw) };
+    if (raw) { const d = { ...structuredClone(DEFAULTS), ...JSON.parse(raw) }; d.business = { ...DEFAULTS.business, ...d.business }; return d; }
   } catch {}
   return structuredClone(DEFAULTS);
 }

@@ -8,16 +8,44 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // ---------- כותרת העסק ----------
 function renderHeader() {
   const b = data.business;
+  document.title = `${b.name} - קביעת תור`;
+  document.documentElement.style.setProperty('--primary', b.color || '#f26522');
   document.getElementById('bizName').textContent = b.name;
   document.getElementById('bizAbout').textContent = b.about;
+  document.getElementById('bizAddr').textContent = b.address ? `📍 ${b.address}` : '';
+  const cover = document.getElementById('cover');
+  if (b.cover) cover.style.backgroundImage = `url("${encodeURI(b.cover)}")`;
+  const logo = document.getElementById('logo');
+  logo.innerHTML = b.logo ? `<img src="${esc(b.logo)}" alt="">` : `<span>${esc(b.name.trim().charAt(0))}</span>`;
+
+  const I = {
+    whatsapp: '<path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8a10.6 10.6 0 0 1-4.1-3.7c-.3-.5-1-1.5-1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2c.1.2.1.4 0 .6l-.4.6c-.2.2-.3.4-.1.7.2.3.8 1.3 1.7 2 1.1 1 2 1.3 2.3 1.4.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l2 .9c.3.2.5.2.5.4.1.1.1.7-.1 1.3Z"/>',
+    phone: '<path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z"/>',
+    instagram: '<path d="M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5Zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3H7Zm5 3.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM17.5 5.3a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z"/>',
+    tiktok: '<path d="M16.6 2c.3 2.3 1.6 3.8 3.9 4v3.1c-1.4.1-2.6-.3-3.9-1.1v6.1c0 7.6-8.3 10-11.6 4.5-2.1-3.5-.8-9.7 6.1-9.9v3.3c-.5.1-1 .2-1.5.4-1.6.5-2.4 1.5-2.2 3.2.5 3.4 6.6 4.4 6.1-2.2V2h3.1Z"/>',
+    waze: '<path d="M12 3c5 0 9 3.5 9 8 0 2.6-1.4 4.6-3.5 5.9a2 2 0 1 1-3.6 1.1h-3.8a2 2 0 1 1-3.7-1C4.7 16.4 3.4 15 3 13c1.2 0 1.8-.6 2-2 .4-4.4 3.6-8 7-8Zm-2.5 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm5 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm-5.6 3.6a.6.6 0 0 0-.4 1c.9 1 2.1 1.5 3.5 1.5s2.6-.5 3.5-1.5a.6.6 0 1 0-.9-.8 3.5 3.5 0 0 1-5.2 0 .6.6 0 0 0-.5-.2Z"/>',
+  };
+  const icon = (k, href, label) => `<a href="${href}" target="_blank" rel="noopener" aria-label="${label}"><svg viewBox="0 0 24 24">${I[k]}</svg></a>`;
   const links = [];
-  if (b.phone) links.push(`<a href="tel:${esc(b.phone)}">📞 התקשרו</a>`);
-  if (b.whatsapp) links.push(`<a href="https://wa.me/${esc(b.whatsapp)}" target="_blank">💬 וואטסאפ</a>`);
-  if (b.address) links.push(`<a href="https://waze.com/ul?q=${encodeURIComponent(b.address)}" target="_blank">🚗 ניווט</a>`);
-  if (b.instagram) links.push(`<a href="https://instagram.com/${esc(b.instagram)}" target="_blank">📷 אינסטגרם</a>`);
-  links.push(`<a href="#" id="myAppts">🗓️ התורים שלי</a>`);
+  if (b.whatsapp) links.push(icon('whatsapp', `https://wa.me/${encodeURIComponent(b.whatsapp)}`, 'וואטסאפ'));
+  if (b.phone) links.push(icon('phone', `tel:${encodeURIComponent(b.phone)}`, 'טלפון'));
+  if (b.instagram) links.push(icon('instagram', `https://instagram.com/${encodeURIComponent(b.instagram)}`, 'אינסטגרם'));
+  if (b.tiktok) links.push(icon('tiktok', `https://www.tiktok.com/@${encodeURIComponent(b.tiktok.replace(/^@/, ''))}`, 'טיקטוק'));
+  if (b.address) links.push(icon('waze', `https://waze.com/ul?q=${encodeURIComponent(b.address)}`, 'ניווט ב-Waze'));
   document.getElementById('bizLinks').innerHTML = links.join('');
-  document.getElementById('myAppts').onclick = (e) => { e.preventDefault(); go('mine'); };
+
+  // גלריה
+  const g = (b.gallery || []).filter(Boolean);
+  const gal = document.getElementById('gallery');
+  gal.hidden = !g.length;
+  gal.innerHTML = g.slice(0, g.length > 5 ? 4 : 5).map((src, i) => `<img src="${esc(src)}" data-i="${i}" alt="" loading="lazy">`).join('') +
+    (g.length > 5 ? `<span class="more" data-i="4" style="background-image:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),url('${encodeURI(g[4])}');background-size:cover">🖼️ ${g.length - 4}</span>` : '');
+  const lb = document.getElementById('lb'), lbImg = document.getElementById('lbImg');
+  let cur = 0;
+  const show = (i) => { cur = (i + g.length) % g.length; lbImg.src = g[cur]; lb.hidden = false; };
+  gal.querySelectorAll('[data-i]').forEach((el) => (el.onclick = () => show(+el.dataset.i)));
+  lb.onclick = (e) => { if (e.target === lbImg && g.length > 1) show(cur + 1); else lb.hidden = true; };
+  document.getElementById('myAppts').onclick = () => go('mine');
 }
 
 const STEPS = ['service', 'staff', 'time', 'details'];
