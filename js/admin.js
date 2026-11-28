@@ -1,4 +1,5 @@
-import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js';
+import { ADMIN_EMAIL } from './config.js';
+import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js';
 
 let data = null;
 let isAdmin = false;
@@ -14,10 +15,20 @@ const commit = async () => {
 // ---------- כניסה עם קוד ----------
 function login() {
   app.innerHTML = cloud
-    ? `<div class="card"><h2>כניסה</h2><p class="muted">הכניסה מותרת רק לחשבון Google של בעל העסק.</p>
-        <form id="lf"><button class="btn full">כניסה עם Google</button></form></div>`
+    ? `<div class="card"><h2>כניסה</h2><p class="muted">${esc(ADMIN_EMAIL)}</p>
+        <form id="lf"><label>סיסמה</label><input name="pin" type="password" required minlength="6" autocomplete="current-password">
+        <button class="btn full">כניסה</button></form>
+        <button class="btn ghost full" id="setup">כניסה ראשונה / שכחתי סיסמה</button></div>`
     : `<div class="card"><h2>כניסה</h2><form id="lf"><label>קוד מנהל (ברירת מחדל: 1234)</label>
         <input name="pin" type="password" inputmode="numeric" required><button class="btn full">כניסה</button></form></div>`;
+  const setup = document.getElementById('setup');
+  if (setup) setup.onclick = async () => {
+    const pw = document.querySelector('#lf [name=pin]').value;
+    if (pw.length < 6) return alert('כתבו קודם בשדה הסיסמה סיסמה חדשה (לפחות 6 תווים), ואז לחצו שוב.');
+    setup.disabled = true;
+    try { alert(await adminSetup(pw)); } catch (err) { alert(err.message); }
+    setup.disabled = false;
+  };
   document.getElementById('lf').onsubmit = async (e) => {
     e.preventDefault();
     try { await adminLogin(new FormData(e.target).get('pin')); if (!cloud) { isAdmin = true; render(); } }

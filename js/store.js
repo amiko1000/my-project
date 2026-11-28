@@ -135,29 +135,42 @@ export async function cancel(id, key) {
 }
 
 // ---------- כניסת מנהל ----------
+const AUTH_MSG = {
+  'auth/invalid-credential': 'סיסמה שגויה. אם זו הפעם הראשונה, לחצו "כניסה ראשונה / שכחתי סיסמה".',
+  'auth/wrong-password': 'סיסמה שגויה.',
+  'auth/user-not-found': 'עדיין לא הוגדרה סיסמה. לחצו "כניסה ראשונה / שכחתי סיסמה".',
+  'auth/too-many-requests': 'יותר מדי ניסיונות. חכו כמה דקות ונסו שוב.',
+  'auth/weak-password': 'הסיסמה חלשה מדי — לפחות 6 תווים.',
+  'auth/operation-not-allowed': 'הכניסה עם מייל וסיסמה לא מופעלת ב-Firebase (Authentication ← Sign-in method ← Email/Password ← Enable).',
+  'auth/network-request-failed': 'אין חיבור לאינטרנט.',
+};
+const authErr = (e) => new Error(AUTH_MSG[e.code] || `הכניסה נכשלה (${e.code || e.message})`);
+
+// כניסה: במצב הדגמה עם קוד, במצב ענן עם מייל וסיסמה
 export async function adminLogin(pin) {
   if (!cloud) {
     if (pin !== data.business.adminPin) throw new Error('קוד שגוי');
     try { sessionStorage.setItem('admin', '1'); } catch {} return;
   }
-  const provider = new fb.GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
   let res;
-  try { res = await fb.signInWithPopup(fb.auth, provider); }
-  catch (e) {
-    const msg = {
-      'auth/popup-blocked': 'הדפדפן חסם את חלון הכניסה. אפשרו חלונות קופצים לאתר ונסו שוב.',
-      'auth/popup-closed-by-user': 'חלון הכניסה נסגר לפני שהכניסה הסתיימה. נסו שוב.',
-      'auth/cancelled-popup-request': 'חלון הכניסה נסגר. נסו שוב.',
-      'auth/unauthorized-domain': `הכתובת ${location.hostname} לא מאושרת ב-Firebase (Authentication ← Settings ← Authorized domains).`,
-      'auth/operation-not-allowed': 'הכניסה עם Google לא מופעלת ב-Firebase (Authentication ← Sign-in method ← Google ← Enable).',
-      'auth/web-storage-unsupported': 'הדפדפן הזה לא תומך בכניסה. פתחו את האתר ב-Chrome.',
-    }[e.code];
-    throw new Error(msg || `הכניסה נכשלה (${e.code || e.message})`);
+  try { res = await fb.signInWithEmailAndPassword(fb.auth, ADMIN_EMAIL, pin); } catch (e) { throw authErr(e); }
+  if (!res.user.emailVerified) {
+    await fb.sendEmailVerification(res.user).catch(() => {});
+    await fb.signOut(fb.auth);
+    throw new Error(`שלחנו מייל אימות ל-${ADMIN_EMAIL}. לחצו על הקישור במייל (בדקו גם בספאם) ואז היכנסו שוב.`);
   }
-  if (res.user.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
-    const who = res.user.email; await fb.signOut(fb.auth);
-    throw new Error(`נכנסת עם ${who}, אבל רק ${ADMIN_EMAIL} מורשה לניהול. נסו שוב ובחרו את החשבון הנכון.`);
+}
+
+// כניסה ראשונה: יוצר חשבון עם הסיסמה ושולח מייל אימות. אם כבר יש חשבון — שולח מייל לאיפוס סיסמה
+export async function adminSetup(password) {
+  try {
+    const res = await fb.createUserWithEmailAndPassword(fb.auth, ADMIN_EMAIL, password);
+    await fb.sendEmailVerification(res.user); await fb.signOut(fb.auth);
+    return `נשלח מייל אימות ל-${ADMIN_EMAIL}. לחצו על הקישור במייל (בדקו גם בספאם), ואז היכנסו עם הסיסמה שבחרתם.`;
+  } catch (e) {
+    if (e.code !== 'auth/email-already-in-use') throw authErr(e);
+    await fb.sendPasswordResetEmail(fb.auth, ADMIN_EMAIL).catch((x) => { throw authErr(x); });
+    return `נשלח מייל ל-${ADMIN_EMAIL} עם קישור לבחירת סיסמה (בדקו גם בספאם). אחרי שתבחרו סיסמה — היכנסו איתה כאן.`;
   }
 }
 export async function adminLogout() { if (cloud) await fb.signOut(fb.auth); try { sessionStorage.removeItem('admin'); } catch {} }
