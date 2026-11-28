@@ -80,10 +80,13 @@ export async function init({ admin = false } = {}) {
   fb.onSnapshot(fb.doc(fb.db, 'config', 'main'), (s) => { if (s.exists()) { Object.assign(data, merge(s.data()), { appointments: data.appointments }); emit(); } });
   // תורים (ללא פרטים אישיים) — גלוי לכולם כדי לחשב שעות פנויות
   const today = ymd(new Date(Date.now() - 864e5 * (admin ? 60 : 0)));
-  fb.onSnapshot(fb.query(fb.collection(fb.db, 'slots'), fb.where('date', '>=', today)), (s) => {
-    const details = new Map(data.appointments.map((a) => [a.id, a]));
-    data.appointments = s.docs.map((d) => ({ ...(details.get(d.id) || {}), ...d.data(), id: d.id }));
-    emit();
+  // מחכים לרשימת התורים הראשונה לפני שמציגים שעות פנויות (אחרת אפשר לקבוע על שעה תפוסה)
+  await new Promise((resolve, reject) => {
+    fb.onSnapshot(fb.query(fb.collection(fb.db, 'slots'), fb.where('date', '>=', today)), (s) => {
+      const details = new Map(data.appointments.map((a) => [a.id, a]));
+      data.appointments = s.docs.map((d) => ({ ...(details.get(d.id) || {}), ...d.data(), id: d.id }));
+      emit(); resolve();
+    }, reject);
   });
   return data;
 }
