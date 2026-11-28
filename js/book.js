@@ -1,6 +1,6 @@
-import { load, save, uid, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js';
+import { init, onChange, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js';
 
-let data = load();
+let data = null;
 const app = document.getElementById('app');
 const state = { step: 'service', serviceId: null, staffId: null, date: null, time: null };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,7 +65,6 @@ const backBtn = (to) => `<button class="back" data-back="${to}">→ חזרה</bu
 function go(step) { state.step = step; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
 function render() {
-  data = load();
   const views = { service: vService, staff: vStaff, time: vTime, details: vDetails, done: vDone, mine: vMine };
   app.innerHTML = views[state.step]();
   app.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => go(b.dataset.back)));
@@ -149,19 +148,19 @@ function vDone() {
 
 // ---------- התורים שלי ----------
 function vMine() {
-  const phone = state.myPhone || '';
+  const mine = new Map(myBookings().map((b) => [b.id, b.key]));
   const now = new Date();
-  const list = data.appointments.filter((a) => a.phone === phone && a.status === 'booked' &&
+  const list = data.appointments.filter((a) => mine.has(a.id) && a.status === 'booked' &&
     new Date(`${a.date}T${a.end}`) > now).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   return `<div class="card">${backBtn('service')}<h2>התורים שלי</h2>
-    <form id="mf" class="row"><input name="phone" type="tel" placeholder="מספר הטלפון שלך" value="${esc(phone)}"><button class="btn" style="flex:0">חיפוש</button></form>
-    ${phone ? (list.length ? list.map((a) => {
+    <p class="muted">מוצגים התורים שנקבעו מהמכשיר הזה.</p>
+    ${(list.length ? list.map((a) => {
       const s = data.services.find((x) => x.id === a.serviceId);
       const hoursLeft = (new Date(`${a.date}T${a.start}`) - now) / 36e5;
       const canCancel = hoursLeft >= data.business.cancelHoursBefore;
       return `<div class="appt"><div><b>${esc(s?.name)}</b><br><span class="muted">${a.date} · ${a.start}</span></div>
         ${canCancel ? `<button class="btn danger sm" data-cancel="${a.id}">ביטול</button>` : `<span class="muted">לביטול התקשרו</span>`}</div>`;
-    }).join('') : '<p class="muted">לא נמצאו תורים עתידיים.</p>') : ''}
+    }).join('') : '<p class="muted">אין תורים עתידיים.</p>')}
   </div>`;
 }
 
@@ -182,21 +181,22 @@ const bind = {
     }));
   },
   details() {
-    document.getElementById('f').onsubmit = (e) => {
+    document.getElementById('f').onsubmit = async (e) => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
-      data = load();
+      const btn = e.target.querySelector('button'); btn.disabled = true; btn.textContent = 'שומר...';
       // בדיקה שהשעה עדיין פנויה
       if (!freeSlots(data, state.serviceId, state.staffId, state.date).includes(state.time)) {
         alert('אופס, השעה הזו נתפסה הרגע. בחרו שעה אחרת.'); return go('time');
       }
       const s = data.services.find((x) => x.id === state.serviceId);
-      const a = { id: uid(), serviceId: s.id, staffId: state.staffId, date: state.date, start: state.time,
-        end: toTime(toMin(state.time) + s.duration), name: f.name.trim(), phone: f.phone.trim(), notes: f.notes.trim(),
-        status: 'booked', createdAt: Date.now() };
-      data.appointments.push(a); save(data);
-      state.lastAppt = a; state.myPhone = a.phone;
-      go('done');
+      try {
+        state.lastAppt = await book({ serviceId: s.id, staffId: state.staffId, date: state.date, start: state.time,
+          end: toTime(toMin(state.time) + s.duration), name: f.name.trim(), phone: f.phone.trim(), notes: f.notes.trim() });
+        go('done');
+      } catch (err) {
+        console.error(err); alert('לא הצלחנו לשמור את התור. נסו שוב.'); btn.disabled = false; btn.textContent = 'אישור התור';
+      }
     };
   },
   done() {
@@ -212,15 +212,18 @@ const bind = {
     };
   },
   mine() {
-    document.getElementById('mf').onsubmit = (e) => { e.preventDefault(); state.myPhone = new FormData(e.target).get('phone').trim(); render(); };
-    app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
+    app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = async () => {
       if (!confirm('לבטל את התור?')) return;
-      data = load(); const a = data.appointments.find((x) => x.id === b.dataset.cancel);
-      if (a) { a.status = 'cancelled'; save(data); }
+      const key = myBookings().find((x) => x.id === b.dataset.cancel)?.key;
+      try { await cancel(b.dataset.cancel, key); } catch (err) { console.error(err); alert('הביטול נכשל, נסו שוב או התקשרו לעסק.'); }
       render();
     }));
   },
 };
 
-renderHeader();
-render();
+app.innerHTML = '<p class="muted" style="text-align:center">טוען...</p>';
+init().then((d) => {
+  data = d; renderHeader(); render();
+  // רענון אוטומטי כשמשהו משתנה (למשל תור שנתפס), בלי לאבד טופס שממלאים
+  onChange(() => { renderHeader(); if (['service', 'staff', 'time', 'mine'].includes(state.step)) render(); });
+}).catch((e) => { console.error(e); app.innerHTML = '<p class="muted" style="text-align:center">שגיאה בטעינה. רעננו את הדף.</p>'; });

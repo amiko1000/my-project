@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // כתובת ה-Gmail של בעל העסק (זהה ל-ADMIN_EMAIL ב-js/config.js)
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == 'ADMIN_EMAIL_HERE';
+    }
+    function isTime(t) { return t is string && t.matches('^[0-2][0-9]:[0-5][0-9]$'); }
+
+    // הגדרות העסק — כולם קוראים, רק המנהל כותב
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // תורים בלי פרטים אישיים — כולם רואים, כדי לחשב שעות פנויות
+    match /slots/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['serviceId', 'staffId', 'date', 'start', 'end', 'status', 'createdAt', 'cancelHash'])
+        && request.resource.data.status == 'booked'
+        && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isTime(request.resource.data.start) && isTime(request.resource.data.end)
+        && request.resource.data.cancelHash is string
+        && existsAfter(/databases/$(database)/documents/customers/$(id));
+      // לקוח מבטל רק עם המפתח הסודי שקיבל כשקבע את התור
+      allow update: if isAdmin() || (
+        resource.data.status == 'booked'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelKey'])
+        && request.resource.data.status == 'cancelled'
+        && hashing.sha256(request.resource.data.cancelKey).toBase64() == resource.data.cancelHash);
+      allow delete: if isAdmin();
+    }
+
+    // פרטי הלקוח (שם, טלפון) — רק המנהל רואה
+    match /customers/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['name', 'phone', 'notes'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() < 80
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^0[0-9]{8,9}$')
+        && request.resource.data.notes is string && request.resource.data.notes.size() < 500
+        && !exists(/databases/$(database)/documents/customers/$(id))
+        && getAfter(/databases/$(database)/documents/slots/$(id)).data.status == 'booked';
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}

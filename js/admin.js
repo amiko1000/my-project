@@ -1,28 +1,34 @@
-import { load, save, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js';
+import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js';
 
-let data = load();
+let data = null;
+let isAdmin = false;
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let tab = 'appts';
 let day = ymd(new Date());
-const commit = () => { save(data); render(); };
+const commit = async () => {
+  render();
+  try { await saveSettings(); } catch (e) { console.error(e); alert('השמירה נכשלה. בדקו את החיבור לאינטרנט.'); }
+};
 
 // ---------- כניסה עם קוד ----------
 function login() {
-  app.innerHTML = `<div class="card"><h2>כניסה</h2><form id="lf"><label>קוד מנהל (ברירת מחדל: 1234)</label>
-    <input name="pin" type="password" inputmode="numeric" required><button class="btn full">כניסה</button></form></div>`;
-  document.getElementById('lf').onsubmit = (e) => {
+  app.innerHTML = cloud
+    ? `<div class="card"><h2>כניסה</h2><p class="muted">הכניסה מותרת רק לחשבון Google של בעל העסק.</p>
+        <form id="lf"><button class="btn full">כניסה עם Google</button></form></div>`
+    : `<div class="card"><h2>כניסה</h2><form id="lf"><label>קוד מנהל (ברירת מחדל: 1234)</label>
+        <input name="pin" type="password" inputmode="numeric" required><button class="btn full">כניסה</button></form></div>`;
+  document.getElementById('lf').onsubmit = async (e) => {
     e.preventDefault();
-    if (new FormData(e.target).get('pin') === data.business.adminPin) { sessionStorage.setItem('admin', '1'); render(); }
-    else alert('קוד שגוי');
+    try { await adminLogin(new FormData(e.target).get('pin')); if (!cloud) { isAdmin = true; render(); } }
+    catch (err) { alert(err.message || 'הכניסה נכשלה'); }
   };
 }
 
 const TABS = { appts: '🗓️ תורים', services: '✂️ שירותים', staff: '👥 צוות', hours: '⏰ שעות', settings: '⚙️ הגדרות' };
 
 function render() {
-  try { if (sessionStorage.getItem('admin') !== '1') return login(); } catch { return login(); }
-  data = load();
+  if (!isAdmin) return login();
   app.innerHTML = `<div class="tabs">${Object.entries(TABS).map(([k, v]) => `<button data-tab="${k}" class="${k === tab ? 'sel' : ''}">${v}</button>`).join('')}</div>` + views[tab]();
   app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; render(); }));
   binds[tab]();
@@ -102,7 +108,7 @@ const views = {
       <h2 style="margin-top:18px">חוקי הזמנה</h2>
       ${f('slotStep', 'מרווח בין תורים (דק׳)', 'number')}${f('maxDaysAhead', 'כמה ימים קדימה אפשר להזמין', 'number')}
       ${f('minNoticeMinutes', 'זמן מינימלי לפני תור (דק׳)', 'number')}${f('cancelHoursBefore', 'ביטול עצמי עד X שעות לפני', 'number')}
-      ${f('adminPin', 'קוד מנהל', 'password')}
+      ${cloud ? '' : f('adminPin', 'קוד מנהל', 'password')}
       <button class="btn full">שמירה</button></form>
       <button class="btn ghost full" id="export">📥 גיבוי נתונים</button>
       <button class="btn ghost full" id="logout">יציאה</button></div>`;
@@ -116,7 +122,7 @@ const binds = {
       const d = parseYmd(day); d.setDate(d.getDate() + Number(b.dataset.shift)); day = ymd(d); render();
     }));
     app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
-      if (confirm('לבטל את התור?')) { data.appointments.find((a) => a.id === b.dataset.cancel).status = 'cancelled'; commit(); }
+      if (confirm('לבטל את התור?')) cancel(b.dataset.cancel).then(render, (e) => { console.error(e); alert('הביטול נכשל'); });
     }));
     app.querySelectorAll('[data-unblock]').forEach((b) => (b.onclick = () => { data.blocks = data.blocks.filter((x) => x.id !== b.dataset.unblock); commit(); }));
     document.getElementById('bf').onsubmit = (e) => {
@@ -154,7 +160,7 @@ const binds = {
     document.getElementById('add').onclick = () => { data.staff.push({ id: uid(), name: 'עובד/ת חדש/ה', services: data.services.map((s) => s.id) }); commit(); };
   },
   hours() {
-    app.querySelectorAll('input[data-d]').forEach((i) => (i.onchange = () => { data.hours[i.dataset.d][i.dataset.j][i.dataset.k] = i.value; save(data); }));
+    app.querySelectorAll('input[data-d]').forEach((i) => (i.onchange = () => { data.hours[i.dataset.d][i.dataset.j][i.dataset.k] = i.value; saveSettings().catch(() => alert('השמירה נכשלה')); }));
     app.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { const [d, j] = b.dataset.rm.split(':'); data.hours[d].splice(j, 1); commit(); }));
     app.querySelectorAll('[data-addr]').forEach((b) => (b.onclick = () => { (data.hours[b.dataset.addr] ||= []).push({ from: '09:00', to: '17:00' }); commit(); }));
   },
@@ -163,14 +169,20 @@ const binds = {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
       f.gallery = f.gallery.split('\n').map((x) => x.trim()).filter((x) => /^https?:\/\//.test(x));
       for (const k of ['slotStep', 'maxDaysAhead', 'minNoticeMinutes', 'cancelHoursBefore']) f[k] = Math.max(0, +f[k]) || data.business[k];
-      Object.assign(data.business, f); commit(); alert('נשמר ✓');
+      Object.assign(data.business, f); commit().then(() => alert('נשמר ✓'));
     };
     document.getElementById('export').onclick = () => {
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: 'backup.json' });
       a.click();
     };
-    document.getElementById('logout').onclick = () => { try { sessionStorage.removeItem('admin'); } catch {} render(); };
+    document.getElementById('logout').onclick = async () => { await adminLogout(); isAdmin = false; render(); };
   },
 };
 
-render();
+app.innerHTML = '<p class="muted" style="text-align:center">טוען...</p>';
+init({ admin: true }).then((d) => {
+  data = d;
+  watchAdmin((ok) => { isAdmin = ok; render(); });
+  // עדכון חי של היומן כשנכנס תור חדש
+  onChange(() => { if (isAdmin && tab === 'appts') render(); });
+}).catch((e) => { console.error(e); app.innerHTML = '<p class="muted">שגיאה בטעינה. רעננו את הדף.</p>'; });

@@ -1,4 +1,4 @@
-// שכבת נתונים — כרגע נשמר בדפדפן (localStorage). בשלב הבא אפשר להחליף לשרת/Firebase.
+// שכבת נתונים — Firebase (ענן) או localStorage (מצב הדגמה)
 const KEY = 'booking-data-v2';
 
 const DEFAULTS = {
@@ -43,17 +43,124 @@ const DEFAULTS = {
   appointments: [],   // {id, serviceId, staffId, date, start, end, name, phone, notes, status, createdAt}
 };
 
-export function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) { const d = { ...structuredClone(DEFAULTS), ...JSON.parse(raw) }; d.business = { ...DEFAULTS.business, ...d.business }; return d; }
-  } catch {}
-  return structuredClone(DEFAULTS);
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js';
+
+// מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
+export const cloud = !!FIREBASE_CONFIG.apiKey;
+const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
+let fb = null;            // מודולי Firebase אחרי טעינה
+let data = null;          // כל הנתונים בזיכרון
+const listeners = new Set();
+const emit = () => listeners.forEach((f) => f(data));
+export const onChange = (f) => listeners.add(f);
+export const getData = () => data;
+
+const SETTINGS_KEYS = ['business', 'services', 'staff', 'hours', 'daysOff', 'blocks'];
+const merge = (saved = {}) => {
+  const d = { ...structuredClone(DEFAULTS), ...saved };
+  d.business = { ...DEFAULTS.business, ...(saved.business || {}) };
+  d.appointments = d.appointments || [];
+  return d;
+};
+
+// ---------- מצב הדגמה ----------
+const local = {
+  read() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
+  write(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {} },
+};
+
+// ---------- טעינה ----------
+export async function init({ admin = false } = {}) {
+  if (!cloud) { data = merge(local.read()); emit(); return data; }
+  const [app, fs, auth] = await Promise.all(['firebase-app', 'firebase-firestore', 'firebase-auth'].map((m) => import(`${SDK}/${m}.js`)));
+  const fApp = app.initializeApp(FIREBASE_CONFIG);
+  fb = { ...fs, ...auth, db: fs.getFirestore(fApp), auth: auth.getAuth(fApp) };
+  data = merge();
+  const snap = await fb.getDoc(fb.doc(fb.db, 'config', 'main'));
+  if (snap.exists()) Object.assign(data, merge(snap.data()), { appointments: [] });
+  fb.onSnapshot(fb.doc(fb.db, 'config', 'main'), (s) => { if (s.exists()) { Object.assign(data, merge(s.data()), { appointments: data.appointments }); emit(); } });
+  // תורים (ללא פרטים אישיים) — גלוי לכולם כדי לחשב שעות פנויות
+  const today = ymd(new Date(Date.now() - 864e5 * (admin ? 60 : 0)));
+  fb.onSnapshot(fb.query(fb.collection(fb.db, 'slots'), fb.where('date', '>=', today)), (s) => {
+    const details = new Map(data.appointments.map((a) => [a.id, a]));
+    data.appointments = s.docs.map((d) => ({ ...(details.get(d.id) || {}), ...d.data(), id: d.id }));
+    emit();
+  });
+  return data;
 }
 
-export function save(data) {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+// ---------- הגדרות העסק (מנהל בלבד) ----------
+export async function saveSettings() {
+  const settings = Object.fromEntries(SETTINGS_KEYS.map((k) => [k, data[k]]));
+  if (!cloud) { local.write({ ...local.read(), ...settings }); emit(); return; }
+  delete settings.business.adminPin;
+  await fb.setDoc(fb.doc(fb.db, 'config', 'main'), settings);
 }
+
+// ---------- קביעת תור ----------
+const MY = 'my-bookings';
+export const myBookings = () => { try { return JSON.parse(localStorage.getItem(MY)) || []; } catch { return []; } };
+const addMine = (b) => { try { localStorage.setItem(MY, JSON.stringify([...myBookings(), b])); } catch {} };
+const randKey = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join('');
+const sha = async (s) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))));
+
+export async function book(a) {
+  const key = randKey();
+  const slot = { serviceId: a.serviceId, staffId: a.staffId, date: a.date, start: a.start, end: a.end, status: 'booked', createdAt: Date.now() };
+  const priv = { name: a.name, phone: a.phone, notes: a.notes };
+  let id;
+  if (!cloud) {
+    id = uid(); const d = local.read(); d.appointments = [...(d.appointments || []), { id, ...slot, ...priv }]; local.write(d);
+    data.appointments.push({ id, ...slot, ...priv }); emit();
+  } else {
+    const ref = fb.doc(fb.collection(fb.db, 'slots')); id = ref.id;
+    const batch = fb.writeBatch(fb.db);
+    batch.set(ref, { ...slot, cancelHash: await sha(key) });
+    batch.set(fb.doc(fb.db, 'customers', id), priv);
+    await batch.commit();
+  }
+  addMine({ id, key });
+  return { id, ...slot, ...priv };
+}
+
+export async function cancel(id, key) {
+  if (!cloud) {
+    const d = local.read(); const a = (d.appointments || []).find((x) => x.id === id); if (a) a.status = 'cancelled'; local.write(d);
+    const m = data.appointments.find((x) => x.id === id); if (m) m.status = 'cancelled'; emit(); return;
+  }
+  // לקוח מבטל עם המפתח הסודי שנשמר אצלו; מנהל מבטל בלי מפתח
+  await fb.updateDoc(fb.doc(fb.db, 'slots', id), key ? { status: 'cancelled', cancelKey: key } : { status: 'cancelled' });
+}
+
+// ---------- כניסת מנהל ----------
+export async function adminLogin(pin) {
+  if (!cloud) {
+    if (pin !== data.business.adminPin) throw new Error('קוד שגוי');
+    try { sessionStorage.setItem('admin', '1'); } catch {} return;
+  }
+  const res = await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider());
+  if (res.user.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) { await fb.signOut(fb.auth); throw new Error('החשבון הזה לא מורשה לניהול'); }
+}
+export async function adminLogout() { if (cloud) await fb.signOut(fb.auth); try { sessionStorage.removeItem('admin'); } catch {} }
+
+// מחכה לבדיקת התחברות; במצב ענן גם טוען את פרטי הלקוחות
+export function watchAdmin(cb) {
+  if (!cloud) { let ok = false; try { ok = sessionStorage.getItem('admin') === '1'; } catch {} return cb(ok); }
+  let unsub = null;
+  fb.onAuthStateChanged(fb.auth, (u) => {
+    const ok = !!u && u.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+    unsub?.(); unsub = null;
+    if (ok) unsub = fb.onSnapshot(fb.collection(fb.db, 'customers'), (s) => {
+      const det = new Map(s.docs.map((d) => [d.id, d.data()]));
+      data.appointments = data.appointments.map((a) => ({ ...a, ...(det.get(a.id) || {}) }));
+      data._details = det; emit();
+    });
+    cb(ok);
+  });
+}
+
+// תמיד מחזיר את פרטי הלקוח שנטענו (גם אחרי עדכון תורים)
+onChange((d) => { if (d?._details) d.appointments.forEach((a) => Object.assign(a, d._details.get(a.id) || {})); });
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
