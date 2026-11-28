@@ -152,3 +152,11 @@ label.btn { display: block; }
 .wappt { display: block; width: 100%; padding: 8px 12px; border: 0; border-top: 1px solid var(--border); background: var(--card); font: inherit; color: var(--text); text-align: right; cursor: pointer; }
 .wblock { padding: 6px 12px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); background: repeating-linear-gradient(45deg, transparent 0 6px, var(--bg) 6px 12px); }
 @media (min-width: 900px) { .week { grid-template-columns: repeat(7, 1fr); } }
+
+/* תמונת נושא שנמשכת עד כ-3/4 מתמונת הפרופיל ונעלמת בהדרגה */
+.cover { height: 240px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 50%, rgba(0,0,0,.6) 72%, transparent 92%);
+          mask-image: linear-gradient(to bottom, #000 0%, #000 50%, rgba(0,0,0,.6) 72%, transparent 92%); }
+.profile { margin-top: -90px; background: linear-gradient(to bottom, transparent 0, var(--card) 90px); box-shadow: none; }
+.profile::after { content: ''; position: absolute; inset: 90px 0 0; border-radius: 0 0 28px 28px; box-shadow: 0 6px 18px rgba(0,0,0,.06); pointer-events: none; z-index: -1; }
+.paint { bottom: 110px; }
