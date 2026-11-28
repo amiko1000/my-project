@@ -160,3 +160,9 @@ label.btn { display: block; }
 .profile { margin-top: -90px; background: linear-gradient(to bottom, transparent 0, var(--card) 90px); box-shadow: none; }
 .profile::after { content: ''; position: absolute; inset: 90px 0 0; border-radius: 0 0 28px 28px; box-shadow: 0 6px 18px rgba(0,0,0,.06); pointer-events: none; z-index: -1; }
 .paint { bottom: 110px; }
+
+/* כפתור התקנת אפליקציה */
+.install-btn { position: fixed; bottom: 16px; right: 16px; z-index: 6; padding: 12px 18px; border: 0; border-radius: 999px;
+  background: var(--primary); color: #fff; font: inherit; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.2); cursor: pointer; }
+.install-btn[hidden] { display: none; }
+@media (display-mode: standalone) { footer { display: none; } }

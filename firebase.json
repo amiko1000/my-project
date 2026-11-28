@@ -2,7 +2,7 @@
   "firestore": { "rules": "firestore.rules" },
   "hosting": {
     "public": ".",
-    "ignore": ["firebase.json", "firestore.rules", "README.md", "**/.*", "test/**"]
+    "ignore": ["bump.sh", "firebase.json", "firestore.rules", "README.md", "**/.*", "test/**"]
   },
   "emulators": { "firestore": { "port": 8080 }, "ui": { "enabled": false } }
 }
