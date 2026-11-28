@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js?v=1795904718';
-import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795904718';
+import { ADMIN_EMAIL } from './config.js?v=1795906143';
+import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795906143';
 
 let data = null;
 let isAdmin = false;
@@ -7,6 +7,38 @@ const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let tab = ['appts', 'services', 'staff', 'hours', 'images', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'appts';
 let day = ymd(new Date());
+let calView = (() => { try { return localStorage.getItem('calView') || 'day'; } catch { return 'day'; } })();
+const setView = (v) => { calView = v; try { localStorage.setItem('calView', v); } catch {} };
+const viewToggle = () => `<div class="seg"><button data-view="day" class="${calView === 'day' ? 'sel' : ''}">יום</button><button data-view="week" class="${calView === 'week' ? 'sel' : ''}">שבוע</button></div>`;
+const priceOf = (a) => data.services.find((x) => x.id === a.serviceId)?.price || 0;
+
+// תצוגת שבוע: ראשון עד שבת של השבוע שבו נמצא היום הנבחר
+function weekView() {
+  const d0 = parseYmd(day); d0.setDate(d0.getDate() - d0.getDay());
+  const today = ymd(new Date());
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(d0); d.setDate(d0.getDate() + i); return d; });
+  let total = 0, income = 0;
+  const cols = days.map((d) => {
+    const key = ymd(d);
+    const list = data.appointments.filter((a) => a.date === key && a.status === 'booked').sort((a, b) => toMin(a.start) - toMin(b.start));
+    const blocks = data.blocks.filter((b) => b.date === key);
+    const closed = data.daysOff.includes(key) || !(data.hours[d.getDay()] || []).length;
+    total += list.length; income += list.reduce((s, a) => s + priceOf(a), 0);
+    return `<div class="wday ${key === today ? 'today' : ''} ${closed ? 'closed' : ''}">
+      <button class="whead" data-goday="${key}"><b>יום ${DAY_NAMES[d.getDay()]}</b> <span>${d.getDate()}/${d.getMonth() + 1}</span>
+        <span class="wcount">${closed ? 'סגור' : list.length ? `${list.length} תורים` : 'פנוי'}</span></button>
+      ${list.map((a) => `<button class="wappt" data-goday="${key}"><b>${a.start}</b> ${esc(a.name || '')} <span class="muted">· ${esc(name(data.services, a.serviceId))}</span></button>`).join('')}
+      ${blocks.map((b) => `<div class="wblock">${b.from}–${b.to} חסום${b.note ? ' · ' + esc(b.note) : ''}</div>`).join('')}
+    </div>`;
+  }).join('');
+  const last = days[6];
+  return `<div class="card">${viewToggle()}
+    <div class="row" style="margin-top:10px"><button class="btn ghost sm" style="flex:0" data-shift="-7">→</button>
+      <b style="text-align:center">${days[0].getDate()}/${days[0].getMonth() + 1} – ${last.getDate()}/${last.getMonth() + 1}</b>
+      <button class="btn ghost sm" style="flex:0" data-shift="7">←</button></div>
+    <p class="muted">${total} תורים השבוע · ₪${income} צפי הכנסה</p>
+    <div class="week">${cols}</div></div>`;
+}
 const commit = async () => {
   render();
   try { await saveSettings(); } catch (e) { console.error(e); alert('השמירה נכשלה. בדקו את החיבור לאינטרנט.'); }
@@ -50,6 +82,7 @@ const name = (list, id) => list.find((x) => x.id === id)?.name ?? '—';
 const views = {
   // ---------- יומן תורים ----------
   appts() {
+    if (calView === 'week') return weekView();
     const d = parseYmd(day);
     const items = [
       ...data.appointments.filter((a) => a.date === day).map((a) => ({ ...a, kind: 'appt' })),
@@ -57,8 +90,8 @@ const views = {
     ].sort((a, b) => toMin(a.start) - toMin(b.start));
     const booked = items.filter((x) => x.kind === 'appt' && x.status === 'booked');
     const income = booked.reduce((s, a) => s + (data.services.find((x) => x.id === a.serviceId)?.price || 0), 0);
-    return `<div class="card">
-      <div class="row"><button class="btn ghost sm" style="flex:0" data-shift="-1">→</button>
+    return `<div class="card">${viewToggle()}
+      <div class="row" style="margin-top:10px"><button class="btn ghost sm" style="flex:0" data-shift="-1">→</button>
         <input type="date" id="day" value="${day}"><button class="btn ghost sm" style="flex:0" data-shift="1">←</button></div>
       <p class="muted">יום ${DAY_NAMES[d.getDay()]} · ${booked.length} תורים · ₪${income} צפי הכנסה</p>
       ${items.length ? items.map((x) => x.kind === 'appt' ? `<div class="appt"><div>
@@ -182,10 +215,13 @@ const binds = {
     }));
   },
   appts() {
-    document.getElementById('day').onchange = (e) => { day = e.target.value; render(); };
+    app.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { setView(b.dataset.view); render(); }));
+    app.querySelectorAll('[data-goday]').forEach((b) => (b.onclick = () => { day = b.dataset.goday; setView('day'); render(); }));
     app.querySelectorAll('[data-shift]').forEach((b) => (b.onclick = () => {
       const d = parseYmd(day); d.setDate(d.getDate() + Number(b.dataset.shift)); day = ymd(d); render();
     }));
+    if (calView === 'week') return;
+    document.getElementById('day').onchange = (e) => { day = e.target.value; render(); };
     app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
       if (confirm('לבטל את התור?')) cancel(b.dataset.cancel).then(render, (e) => { console.error(e); alert('הביטול נכשל'); });
     }));
