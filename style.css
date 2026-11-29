@@ -275,3 +275,4 @@ details.card summary { cursor: pointer; font-weight: 600; }
   background: rgba(255,255,255,.92); color: #1d2130; font-size: 26px; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,.2); cursor: pointer; }
 .snav-btn.next { left: 4px; } .snav-btn.prev { right: 4px; }
 .snav-btn[hidden] { display: none; }
+.link-btn { display: block; margin: 10px auto 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }

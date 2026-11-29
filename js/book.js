@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795987818';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795987946';
 
 let data = null;
 const app = document.getElementById('app');
@@ -144,13 +144,17 @@ function summary() {
     <div><span>מחיר</span><b>₪${s.price}</b></div></div>`;
 }
 
-const vDetails = () => `${stepsBar()}<div class="card">${backBtn('time')}<h2>כמעט סיימנו</h2>${summary()}
+// פרטי הלקוח נשמרים במכשיר שלו — בפעם הבאה הטופס כבר ממולא
+const ME = 'my-details';
+const myDetails = () => { try { return JSON.parse(localStorage.getItem(ME)) || {}; } catch { return {}; } };
+const vDetails = () => { const me = myDetails(); return `${stepsBar()}<div class="card">${backBtn('time')}<h2>${me.name ? `היי ${esc(me.name.split(' ')[0])}, כמעט סיימנו 👋` : 'כמעט סיימנו'}</h2>${summary()}
   <form id="f">
-    <label>שם מלא</label><input name="name" required autocomplete="name">
-    <label>טלפון נייד</label><input name="phone" type="tel" required pattern="0[0-9]{8,9}" placeholder="05XXXXXXXX" autocomplete="tel">
+    <label>שם מלא</label><input name="name" required autocomplete="name" value="${esc(me.name || '')}">
+    <label>טלפון נייד</label><input name="phone" type="tel" required inputmode="tel" placeholder="05XXXXXXXX" autocomplete="tel" value="${esc(me.phone || '')}">
     <label>הערות (לא חובה)</label><textarea name="notes" rows="2"></textarea>
     <button class="btn full">אישור התור</button>
-  </form></div>`;
+    ${me.name ? '<button type="button" class="link-btn" id="notMe">לא אני? ניקוי הפרטים</button>' : ''}
+  </form></div>`; };
 
 // ---------- סיום ----------
 function vDone() {
@@ -223,9 +227,14 @@ const bind = {
     }));
   },
   details() {
+    const nm = document.getElementById('notMe');
+    if (nm) nm.onclick = () => { try { localStorage.removeItem(ME); } catch {} render(); };
     document.getElementById('f').onsubmit = async (e) => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
+      // טלפון: מקבלים גם עם מקפים/רווחים/972, ושומרים בפורמט 05XXXXXXXX
+      f.phone = f.phone.replace(/\D/g, '').replace(/^972/, '0');
+      if (!/^0\d{8,9}$/.test(f.phone)) { alert('מספר הטלפון לא תקין. כתבו מספר ישראלי, למשל 0501234567'); return; }
       const btn = e.target.querySelector('button'); btn.disabled = true; btn.textContent = 'שומר...';
       // בדיקה שהשעה עדיין פנויה
       if (!freeSlots(data, state.serviceId, state.staffId, state.date).includes(state.time)) {
@@ -235,6 +244,7 @@ const bind = {
       try {
         state.lastAppt = await book({ serviceId: s.id, staffId: state.staffId, date: state.date, start: state.time,
           end: toTime(toMin(state.time) + s.duration), name: f.name.trim(), phone: f.phone.trim(), notes: f.notes.trim() });
+        try { localStorage.setItem(ME, JSON.stringify({ name: f.name.trim(), phone: f.phone })); } catch {}
         go('done');
       } catch (err) {
         console.error(err);
