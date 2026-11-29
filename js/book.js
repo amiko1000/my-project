@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795911758';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795912022';
 
 let data = null;
 const app = document.getElementById('app');
@@ -72,7 +72,12 @@ const stepsBar = () => { const STEPS = data.staff.length > 1 ? ['service', 'staf
   return `<div class="steps">${STEPS.map((s, i) => `<span class="${i <= STEPS.indexOf(state.step) ? 'on' : ''}"></span>`).join('')}</div>`; };
 const backBtn = (to) => `<button class="back" data-back="${to}">→ חזרה</button>`;
 
-function go(step) { state.step = step; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function go(step) {
+  state.step = step; render();
+  // גוללים לשלב הנוכחי (ולא לראש העמוד), כדי שהלקוח יראה מיד את הבחירה הבאה
+  const top = step === 'service' ? 0 : app.getBoundingClientRect().top + scrollY - 12;
+  window.scrollTo({ top, behavior: 'smooth' });
+}
 
 function render() {
   const views = { service: vService, staff: vStaff, time: vTime, details: vDetails, done: vDone, mine: vMine };
