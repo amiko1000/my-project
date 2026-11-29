@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js?v=1795982625';
-import { cloud, init, onChange, saveSettings, cancel, book, monthItems, allAppointments, syncBusy, loadRange, searchCustomer, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795982625';
+import { ADMIN_EMAIL } from './config.js?v=1795987818';
+import { cloud, init, onChange, saveSettings, cancel, book, monthItems, allAppointments, syncBusy, loadRange, searchCustomer, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795987818';
 
 let data = null;
 let isAdmin = false;
@@ -330,7 +330,24 @@ async function runExport(btn, kind) {
   try {
     const all = await allAppointments();
     const stamp = ymd(new Date());
-    if (kind === 'csv') {
+    if (kind === 'people') {
+      // שורה אחת לכל לקוח (לפי טלפון)
+      const today = ymd(new Date()), people = new Map();
+      for (const a of all) {
+        const k = (a.phone || '').replace(/\D/g, '') || a.name; if (!k) continue;
+        if (!people.has(k)) people.set(k, { name: a.name || '', phone: a.phone || '', visits: 0, cancelled: 0, first: '', last: '', next: '', spent: 0 });
+        const p = people.get(k); if (a.name) p.name = a.name;
+        if (a.status === 'cancelled') { p.cancelled++; continue; }
+        if (a.date <= today) { p.visits++; p.spent += data.services.find((x) => x.id === a.serviceId)?.price || 0;
+          if (!p.first || a.date < p.first) p.first = a.date; if (a.date > p.last) p.last = a.date; }
+        else if (!p.next || a.date < p.next) p.next = `${a.date} ${a.start}`;
+      }
+      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [['שם', 'טלפון', 'ביקורים', 'ביקור ראשון', 'ביקור אחרון', 'התור הבא', 'ביטולים', 'סה״כ ₪'],
+        ...[...people.values()].sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name, 'he'))
+          .map((p) => [p.name, p.phone, p.visits, p.first, p.last, p.next, p.cancelled, p.spent])];
+      download('\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n'), `customers-${stamp}.csv`, 'text/csv;charset=utf-8');
+    } else if (kind === 'csv') {
       const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const rows = [['תאריך', 'יום', 'שעה', 'עד', 'שירות', 'מחיר', 'לקוח', 'טלפון', 'הערות', 'סטטוס'],
         ...all.map((a) => { const sv = data.services.find((x) => x.id === a.serviceId);
@@ -469,7 +486,8 @@ const views = {
       <button class="btn full">שמירה</button></form>
       <h2 style="margin-top:18px">גיבוי וייצוא</h2>
       <p class="muted">${lastBackupText()}</p>
-      <button class="btn full" id="exportCsv">📊 ייצוא כל התורים לאקסל</button>
+      <button class="btn full" id="exportPeople">👥 ייצוא רשימת הלקוחות לאקסל</button>
+      <button class="btn ghost full" id="exportCsv">📊 ייצוא כל התורים לאקסל</button>
       <button class="btn ghost full" id="export">💾 גיבוי מלא (קובץ)</button>
       <button class="btn ghost full" id="logout">יציאה</button></div>`;
   },
@@ -599,6 +617,7 @@ const binds = {
     document.getElementById('sf').oninput = pv; pv();
     document.getElementById('export').onclick = (e) => runExport(e.target, 'json');
     document.getElementById('exportCsv').onclick = (e) => runExport(e.target, 'csv');
+    document.getElementById('exportPeople').onclick = (e) => runExport(e.target, 'people');
     document.getElementById('logout').onclick = async () => { await adminLogout(); isAdmin = false; render(); };
   },
 };
