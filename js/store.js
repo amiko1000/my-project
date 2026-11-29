@@ -10,7 +10,7 @@ const DEFAULTS = {
     whatsapp: '972500000000',
     instagram: '',
     tiktok: '',
-    google: '',   // קישור לכתיבת ביקורת בגוגל (Google Business Profile)
+    google: 'https://g.page/r/Cek2byTNdt1hEBM/review', // קישור לכתיבת ביקורת בגוגל
     waze: '',     // קישור Waze או כתובת לניווט (ריק = לפי הכתובת)
     logo: 'icons/logo.png', // ברירת מחדל: הלוגו שבפרויקט (אפשר להחליף מהניהול)
     cover: '',    // קישור לתמונת רקע
@@ -45,7 +45,7 @@ const DEFAULTS = {
   appointments: [],   // {id, serviceId, staffId, date, start, end, name, phone, notes, status, createdAt}
 };
 
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795914060';
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795914162';
 
 // מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
 export const cloud = !!FIREBASE_CONFIG.apiKey;
@@ -78,7 +78,7 @@ export async function init({ admin = false } = {}) {
     addEventListener('storage', (e) => { if (e.key === KEY) { Object.assign(data, merge(local.read())); emit(); } });
     return data;
   }
-  const sdk = await import('./vendor/firebase.js?v=1795914060'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
+  const sdk = await import('./vendor/firebase.js?v=1795914162'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
   const fApp = sdk.initializeApp(FIREBASE_CONFIG);
   fb = { ...sdk, db: sdk.getFirestore(fApp), auth: sdk.getAuth(fApp) };
   data = merge();
