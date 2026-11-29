@@ -1,11 +1,11 @@
-import { ADMIN_EMAIL } from './config.js?v=1795911017';
-import { cloud, init, onChange, saveSettings, cancel, book, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795911017';
+import { ADMIN_EMAIL } from './config.js?v=1795911578';
+import { cloud, init, onChange, saveSettings, cancel, book, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795911578';
 
 let data = null;
 let isAdmin = false;
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let tab = ['appts', 'services', 'staff', 'hours', 'images', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'appts';
+let tab = ['appts', 'services', 'staff', 'hours', 'stats', 'images', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'appts';
 let day = ymd(new Date());
 let calView = (() => { try { return localStorage.getItem('calView') || 'day'; } catch { return 'day'; } })();
 const setView = (v) => { calView = v; try { localStorage.setItem('calView', v); } catch {} };
@@ -68,7 +68,7 @@ function login() {
   };
 }
 
-const TABS = { appts: '🗓️ תורים', services: '✂️ שירותים', staff: '👥 צוות', hours: '⏰ שעות', images: '🖼️ תמונות', settings: '⚙️ הגדרות' };
+const TABS = { appts: '🗓️ תורים', services: '✂️ שירותים', staff: '👥 צוות', hours: '⏰ שעות', stats: '📊 סטטיסטיקות', images: '🖼️ תמונות', settings: '⚙️ הגדרות' };
 
 function render() {
   if (!isAdmin) return login();
@@ -229,7 +229,76 @@ function newApptSheet() {
   };
 }
 
+// ---------- סטטיסטיקות ----------
+const HEB_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+let statMonth = ymd(new Date()).slice(0, 7);   // YYYY-MM
+const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const monthLabel = (ym) => { const [y, m] = ym.split('-').map(Number); return `${HEB_MONTHS[m - 1]} ${y}`; };
+const pct = (a, b) => (b ? Math.round(((a - b) / b) * 100) : null);
+const fmt = (n) => n.toLocaleString('he-IL');
+
+// עמודות אנכיות (סדרה אחת, צבע אחד) עם תווית ערך מעל וטולטיפ
+function vbars(items, { valueFmt = fmt, highlight } = {}) {
+  const max = Math.max(1, ...items.map((i) => i.v));
+  return `<div class="vbars">${items.map((i) => `<div class="vb ${i.k === highlight ? 'hl' : ''}" data-tip="${esc(i.tip || `${i.label}: ${valueFmt(i.v)}`)}">
+    <span class="vv">${i.v ? valueFmt(i.v) : ''}</span><div class="vbar" style="height:${(i.v / max) * 100}%"></div><span class="vl">${esc(i.label)}</span></div>`).join('')}</div>`;
+}
+// עמודות אופקיות עם שם וערך
+function hbars(items, valueFmt = fmt) {
+  const max = Math.max(1, ...items.map((i) => i.v));
+  return `<div class="hbars">${items.map((i) => `<div class="hb" data-tip="${esc(i.tip || '')}"><span class="hl2">${esc(i.label)}</span>
+    <div class="htrack"><div class="hbar" style="width:${(i.v / max) * 100}%"></div></div><b>${valueFmt(i.v)}</b></div>`).join('')}</div>`;
+}
+function statsView() {
+  const price = (a) => data.services.find((s) => s.id === a.serviceId)?.price || 0;
+  const inMonth = (ym) => data.appointments.filter((a) => a.date.startsWith(ym));
+  const booked = (ym) => inMonth(ym).filter((a) => a.status === 'booked');
+  const cur = booked(statMonth), prev = booked(shiftMonth(statMonth, -1));
+  const cancelled = inMonth(statMonth).filter((a) => a.status === 'cancelled').length;
+  const income = cur.reduce((s, a) => s + price(a), 0), prevIncome = prev.reduce((s, a) => s + price(a), 0);
+  const today = ymd(new Date());
+  const done = cur.filter((a) => a.date < today || (a.date === today && a.end <= new Date().toTimeString().slice(0, 5))).length;
+  // לקוחות חדשים: טלפון שלא הופיע בשום תור לפני החודש
+  const firstSeen = new Map();
+  for (const a of [...data.appointments].filter((x) => x.status === 'booked' && x.phone).sort((x, y) => x.date.localeCompare(y.date)))
+    if (!firstSeen.has(a.phone)) firstSeen.set(a.phone, a.date);
+  const uniq = new Set(cur.map((a) => a.phone).filter(Boolean));
+  const fresh = [...uniq].filter((p) => (firstSeen.get(p) || '').startsWith(statMonth)).length;
+  const delta = (a, b) => { const d = pct(a, b); return d === null ? '' : `<small class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}% מהחודש הקודם</small>`; };
+  // 12 חודשים אחרונים עד החודש הנבחר
+  const months = Array.from({ length: 12 }, (_, i) => shiftMonth(statMonth, i - 11));
+  const monthBars = months.map((m) => { const n = booked(m).length; return { k: m, v: n, label: HEB_MONTHS[+m.slice(5) - 1].slice(0, 3), tip: `${monthLabel(m)}: ${n} תורים · ₪${fmt(booked(m).reduce((s, a) => s + price(a), 0))}` }; });
+  // לפי שירות
+  const bySvc = data.services.map((s) => { const list = cur.filter((a) => a.serviceId === s.id); return { label: s.name, v: list.length, tip: `${s.name}: ${list.length} תורים · ₪${fmt(list.length * s.price)}` }; }).filter((x) => x.v).sort((a, b) => b.v - a.v);
+  // לפי יום בשבוע
+  const byDay = DAY_NAMES.map((n, i) => { const v = cur.filter((a) => parseYmd(a.date).getDay() === i).length; return { k: i, v, label: ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'][i], tip: `יום ${n}: ${v} תורים` }; });
+  // לפי שעה
+  const hrs = {}; cur.forEach((a) => { const h = a.start.slice(0, 2); hrs[h] = (hrs[h] || 0) + 1; });
+  const hKeys = Object.keys(hrs).sort();
+  const byHour = hKeys.length ? Array.from({ length: +hKeys.at(-1) - +hKeys[0] + 1 }, (_, i) => { const h = String(+hKeys[0] + i).padStart(2, '0'); return { k: h, v: hrs[h] || 0, label: h, tip: `${h}:00–${h}:59: ${hrs[h] || 0} תורים` }; }) : [];
+  const busiest = byDay.reduce((m, x) => (x.v > m.v ? x : m), { v: 0 });
+
+  return `<div class="card"><div class="row month-nav"><button class="btn ghost sm" style="flex:0" data-mshift="-1">→</button>
+      <h2 style="margin:0;text-align:center">${monthLabel(statMonth)}</h2><button class="btn ghost sm" style="flex:0" data-mshift="1">←</button></div></div>
+    <div class="tiles">
+      <div class="tile big"><span>תספורות החודש</span><b>${fmt(cur.length)}</b>${delta(cur.length, prev.length)}<small class="muted">${done} כבר בוצעו · ${cur.length - done} עתידיים</small></div>
+      <div class="tile"><span>הכנסה</span><b>₪${fmt(income)}</b>${delta(income, prevIncome)}</div>
+      <div class="tile"><span>ממוצע לתור</span><b>₪${cur.length ? fmt(Math.round(income / cur.length)) : 0}</b></div>
+      <div class="tile"><span>לקוחות</span><b>${fmt(uniq.size)}</b><small class="muted">${fresh} חדשים</small></div>
+      <div class="tile"><span>ביטולים</span><b>${fmt(cancelled)}</b><small class="muted">${cur.length + cancelled ? Math.round((cancelled / (cur.length + cancelled)) * 100) : 0}% מהתורים</small></div>
+    </div>
+    <div class="card"><h2>תספורות לפי חודש</h2><p class="muted">12 החודשים האחרונים · לחצו על עמודה לפרטים</p>${vbars(monthBars, { highlight: statMonth })}</div>
+    ${cur.length ? `<div class="card"><h2>לפי שירות</h2>${hbars(bySvc)}</div>
+    <div class="card"><h2>לפי יום בשבוע</h2>${busiest.v ? `<p class="muted">היום העמוס ביותר: יום ${DAY_NAMES[busiest.k]}</p>` : ''}${vbars(byDay)}</div>
+    ${byHour.length ? `<div class="card"><h2>לפי שעה</h2><p class="muted">באיזו שעה מתחילים הכי הרבה תורים</p>${vbars(byHour)}</div>` : ''}`
+    : '<div class="card"><p class="muted" style="text-align:center">אין תורים בחודש הזה.</p></div>'}
+    <details class="card"><summary>טבלת חודשים</summary><table class="stable"><thead><tr><th>חודש</th><th>תורים</th><th>הכנסה</th></tr></thead><tbody>
+      ${months.slice().reverse().map((m) => `<tr><td>${monthLabel(m)}</td><td>${booked(m).length}</td><td>₪${fmt(booked(m).reduce((s, a) => s + price(a), 0))}</td></tr>`).join('')}</tbody></table></details>
+    <div class="tip" id="tip" hidden></div>`;
+}
+
 const views = {
+  stats: () => statsView(),
   // ---------- יומן תורים ----------
   appts() {
     if (calView === 'week') return weekView();
@@ -318,6 +387,15 @@ const views = {
 };
 
 const binds = {
+  stats() {
+    app.querySelectorAll('[data-mshift]').forEach((b) => (b.onclick = () => { statMonth = shiftMonth(statMonth, +b.dataset.mshift); render(); }));
+    const tip = document.getElementById('tip');
+    app.querySelectorAll('[data-tip]').forEach((el) => {
+      const show = () => { if (!el.dataset.tip) return; tip.textContent = el.dataset.tip; tip.hidden = false;
+        const r = el.getBoundingClientRect(); tip.style.top = `${r.top + scrollY - 40}px`; tip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - tip.offsetWidth / 2), innerWidth - tip.offsetWidth - 8)}px`; };
+      el.onmouseenter = show; el.onclick = show; el.onmouseleave = () => (tip.hidden = true);
+    });
+  },
   images() {
     app.querySelectorAll('[data-ref]').forEach((el) => imageSrc(el.dataset.ref).then((src) => {
       if (!src) return;

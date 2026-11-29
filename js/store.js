@@ -44,7 +44,7 @@ const DEFAULTS = {
   appointments: [],   // {id, serviceId, staffId, date, start, end, name, phone, notes, status, createdAt}
 };
 
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795911017';
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795911578';
 
 // מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
 export const cloud = !!FIREBASE_CONFIG.apiKey;
@@ -77,7 +77,7 @@ export async function init({ admin = false } = {}) {
     addEventListener('storage', (e) => { if (e.key === KEY) { Object.assign(data, merge(local.read())); emit(); } });
     return data;
   }
-  const sdk = await import('./vendor/firebase.js?v=1795911017'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
+  const sdk = await import('./vendor/firebase.js?v=1795911578'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
   const fApp = sdk.initializeApp(FIREBASE_CONFIG);
   fb = { ...sdk, db: sdk.getFirestore(fApp), auth: sdk.getAuth(fApp) };
   data = merge();
@@ -85,7 +85,8 @@ export async function init({ admin = false } = {}) {
   if (snap.exists()) Object.assign(data, merge(snap.data()), { appointments: [] });
   fb.onSnapshot(fb.doc(fb.db, 'config', 'main'), (s) => { if (s.exists()) { Object.assign(data, merge(s.data()), { appointments: data.appointments }); emit(); } });
   // תורים (ללא פרטים אישיים) — גלוי לכולם כדי לחשב שעות פנויות
-  const today = ymd(new Date(Date.now() - 864e5 * (admin ? 60 : 0)));
+  // לקוחות: רק תורים מהיום והלאה. מנהל: כל ההיסטוריה (לסטטיסטיקות)
+  const today = admin ? '0000-00-00' : ymd(new Date());
   // מחכים לרשימת התורים הראשונה לפני שמציגים שעות פנויות (אחרת אפשר לקבוע על שעה תפוסה)
   await new Promise((resolve, reject) => {
     fb.onSnapshot(fb.query(fb.collection(fb.db, 'slots'), fb.where('date', '>=', today)), (s) => {
