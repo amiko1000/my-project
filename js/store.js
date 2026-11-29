@@ -45,12 +45,13 @@ const DEFAULTS = {
   appointments: [],   // {id, serviceId, staffId, date, start, end, name, phone, notes, status, createdAt}
 };
 
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795975264';
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795975690';
 
 // מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
 export const cloud = !!FIREBASE_CONFIG.apiKey;
 let fb = null;            // מודולי Firebase אחרי טעינה
 const adminFrom = () => ymd(new Date(Date.now() - 70 * 864e5)); // כמה אחורה המנהל טוען תורים מלאים
+const extra = new Map(); // תורים ישנים שנטענו לפי דרישה (יומן אחורה / חיפוש)
 const UNIT = 15;          // נעילת זמן ביחידות של 15 דקות — מונע קביעה כפולה של אותה שעה
 let data = null;          // כל הנתונים בזיכרון
 const listeners = new Set();
@@ -80,7 +81,7 @@ export async function init({ admin = false } = {}) {
     addEventListener('storage', (e) => { if (e.key === KEY) { Object.assign(data, merge(local.read())); emit(); } });
     return data;
   }
-  const sdk = await import('./vendor/firebase.js?v=1795975264'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
+  const sdk = await import('./vendor/firebase.js?v=1795975690'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
   const fApp = sdk.initializeApp(FIREBASE_CONFIG);
   fb = { ...sdk, db: sdk.getFirestore(fApp), auth: sdk.getAuth(fApp) };
   // לבדיקות בלבד: במחשב מקומי עם ?emulator — עובדים מול עותק מקומי של Firebase ולא מול הנתונים האמיתיים
@@ -97,7 +98,9 @@ export async function init({ admin = false } = {}) {
     await new Promise((resolve, reject) => {
       fb.onSnapshot(fb.query(fb.collection(fb.db, 'slots'), fb.where('date', '>=', adminFrom())), (s) => {
         const details = new Map(data.appointments.map((a) => [a.id, a]));
-        data.appointments = s.docs.map((d) => ({ ...(details.get(d.id) || {}), ...d.data(), id: d.id }));
+        const fresh = s.docs.map((d) => ({ ...(details.get(d.id) || {}), ...d.data(), id: d.id }));
+        const ids = new Set(fresh.map((a) => a.id));
+        data.appointments = [...fresh, ...[...extra.values()].filter((a) => !ids.has(a.id))];
         emit(); resolve();
       }, reject);
     });
@@ -282,6 +285,45 @@ export async function monthItems(ym) {
   const items = sl.docs.map((d) => toItem({ ...d.data(), phone: ph.get(d.id) }));
   if (ym < nowYm) await fb.setDoc(ref, { items, savedAt: Date.now() }).catch(() => {});
   return items;
+}
+
+// ---------- תורים ישנים לפי דרישה (מנהל) ----------
+const withDetails = async (slotDocs, custDocs) => {
+  const det = new Map(custDocs.map((d) => [d.id, d.data()]));
+  // לקוחות ישנים שנשמרו בלי תאריך — שולפים אחד-אחד
+  await Promise.all(slotDocs.filter((d) => !det.has(d.id)).map(async (d) => {
+    const c = await fb.getDoc(fb.doc(fb.db, 'customers', d.id)).catch(() => null); if (c?.exists()) det.set(d.id, c.data());
+  }));
+  return slotDocs.map((d) => ({ ...d.data(), ...(det.get(d.id) || {}), id: d.id }));
+};
+const addExtra = (list) => { const ids = new Set(data.appointments.map((a) => a.id));
+  for (const a of list) { extra.set(a.id, a); if (!ids.has(a.id)) data.appointments.push(a); } emit(); };
+const loadedRanges = new Set();
+// טוען תורים בטווח תאריכים שמחוץ לחלון הרגיל (למשל כשגוללים ביומן שנה אחורה)
+export async function loadRange(from, to) {
+  if (!cloud || from >= adminFrom() || loadedRanges.has(from + to)) return false;
+  loadedRanges.add(from + to);
+  const end = to < adminFrom() ? to : adminFrom();
+  const [sl, cu] = await Promise.all([
+    fb.getDocs(fb.query(fb.collection(fb.db, 'slots'), fb.where('date', '>=', from), fb.where('date', '<=', end))),
+    fb.getDocs(fb.query(fb.collection(fb.db, 'customers'), fb.where('date', '>=', from), fb.where('date', '<=', end))),
+  ]);
+  addExtra(await withDetails(sl.docs, cu.docs));
+  return true;
+}
+// חיפוש לקוח לפי טלפון (מדויק) או תחילת שם — מחזיר את כל התורים שלו מכל הזמנים
+export async function searchCustomer(q) {
+  q = q.trim(); if (q.length < 2) return [];
+  const digits = q.replace(/\D/g, '');
+  if (!cloud) return data.appointments.filter((a) => (digits.length >= 3 && (a.phone || '').includes(digits)) || (a.name || '').startsWith(q));
+  const col = fb.collection(fb.db, 'customers');
+  const snap = digits.length >= 9
+    ? await fb.getDocs(fb.query(col, fb.where('phone', '==', digits.replace(/^972/, '0')), fb.limit(200)))
+    : await fb.getDocs(fb.query(col, fb.orderBy('name'), fb.startAt(q), fb.endAt(q + ''), fb.limit(100)));
+  const slots = (await Promise.all(snap.docs.map((d) => fb.getDoc(fb.doc(fb.db, 'slots', d.id))))).filter((d) => d.exists());
+  const list = await withDetails(slots, snap.docs);
+  addExtra(list);
+  return list;
 }
 
 // ---------- ייצוא וגיבוי (מנהל) ----------

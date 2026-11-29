@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js?v=1795975264';
-import { cloud, init, onChange, saveSettings, cancel, book, monthItems, allAppointments, syncBusy, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795975264';
+import { ADMIN_EMAIL } from './config.js?v=1795975690';
+import { cloud, init, onChange, saveSettings, cancel, book, monthItems, allAppointments, syncBusy, loadRange, searchCustomer, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795975690';
 
 let data = null;
 let isAdmin = false;
@@ -33,6 +33,7 @@ function weekView() {
   }).join('');
   const last = days[6];
   return `${backupNag()}${notifyBar()}<div class="card">${viewToggle()}
+    <button class="btn ghost full" data-search style="margin-top:10px">🔍 חיפוש לקוח בכל ההיסטוריה</button>
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" style="flex:0" data-shift="-7">→</button>
       <b style="text-align:center">${days[0].getDate()}/${days[0].getMonth() + 1} – ${last.getDate()}/${last.getMonth() + 1}</b>
       <button class="btn ghost sm" style="flex:0" data-shift="7">←</button></div>
@@ -169,6 +170,7 @@ function dayTimeline(d, count, income) {
         <label class="calpick" aria-label="בחירת תאריך">📅<input type="date" id="day" value="${day}"></label>
         ${data.staff.length > 1 ? `<select id="calStaff">${data.staff.map((p) => `<option value="${p.id}" ${p.id === staffId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : `<b>${esc(data.staff[0]?.name || '')}</b>`}
         <span class="muted">${count} תורים · ₪${income}</span>
+        <button class="icon-btn" data-search aria-label="חיפוש לקוח">🔍</button>
       </div></div>
     <div class="timeline ${ranges.length ? '' : 'closed'}" style="height:${(to - from) * PPM + 20}px">${hours.join('')}${open}${blk}${ev}${now}
       ${ranges.length ? '' : `<div class="closed-label">${data.daysOff.includes(day) ? 'יום חופש' : 'סגור ביום הזה'}</div>`}</div>
@@ -348,6 +350,38 @@ const backupNag = () => Date.now() - lastBackup() > 30 * 864e5
   ? `<div class="card nag" id="backupNag"><b>💾 הגיע הזמן לגיבוי החודשי</b><p class="muted">שומר עותק של כל התורים והלקוחות אצלך בטלפון.</p>
      <div class="row"><button class="btn sm" id="nagCsv">📊 אקסל</button><button class="btn ghost sm" id="nagJson">💾 גיבוי מלא</button><button class="btn ghost sm" id="nagLater">אחר כך</button></div></div>` : '';
 
+// ---------- חיפוש לקוח בכל ההיסטוריה ----------
+function searchSheet() {
+  const el = sheet(`<h2>🔍 חיפוש לקוח</h2><p class="muted">לפי טלפון מלא, או תחילת השם. מציג תורים מכל הזמנים.</p>
+    <form id="sq" class="row"><input name="q" placeholder="למשל: 0501234567 או דני" autocomplete="off" required><button class="btn" style="flex:0">חיפוש</button></form>
+    <div id="sres"></div>`);
+  const f = el.querySelector('#sq'), res = el.querySelector('#sres');
+  f.q.focus();
+  f.onsubmit = async (e) => {
+    e.preventDefault(); res.innerHTML = '<p class="muted">מחפש...</p>';
+    try {
+      const list = (await searchCustomer(f.q.value)).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
+      if (!list.length) { res.innerHTML = '<p class="muted">לא נמצאו תורים.</p>'; return; }
+      const people = new Map(); list.forEach((a) => { const k = a.phone || a.name; if (!people.has(k)) people.set(k, []); people.get(k).push(a); });
+      res.innerHTML = [...people.values()].map((arr) => {
+        const done = arr.filter((a) => a.status === 'booked').length, p0 = arr[0];
+        return `<div class="card" style="margin-top:10px"><b>${esc(p0.name || '')}</b> <span class="muted" dir="ltr">${esc(p0.phone || '')}</span>
+          <p class="muted" style="margin:4px 0">${done} תורים${arr.length > done ? ` · ${arr.length - done} בוטלו` : ''}</p>
+          ${arr.map((a) => { const d = parseYmd(a.date); return `<button class="sres-row" data-goto="${a.date}">
+            <span>${d.getDate()}/${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)} · ${a.start}</span><span>${esc(name(data.services, a.serviceId))}</span>
+            ${a.status === 'cancelled' ? '<span class="badge cancel">בוטל</span>' : ''}</button>`; }).join('')}</div>`;
+      }).join('');
+      res.querySelectorAll('[data-goto]').forEach((b) => (b.onclick = () => { el.hidden = true; day = b.dataset.goto; setView('day'); tab = 'appts'; render(); }));
+    } catch (err) { console.error(err); res.innerHTML = '<p class="muted">החיפוש נכשל. בדקו את החיבור לאינטרנט.</p>'; }
+  };
+}
+// טעינת תאריכים ישנים (מעבר ל-70 יום) כשמנווטים אליהם ביומן
+function ensureRange() {
+  const d = parseYmd(day); let from = day, to = day;
+  if (calView === 'week') { const s0 = new Date(d); s0.setDate(d.getDate() - d.getDay()); const e0 = new Date(s0); e0.setDate(s0.getDate() + 6); from = ymd(s0); to = ymd(e0); }
+  loadRange(from, to).then((loaded) => loaded && tab === 'appts' && render(), (e) => console.error(e));
+}
+
 const views = {
   stats: () => statsView(),
   // ---------- יומן תורים ----------
@@ -485,6 +519,8 @@ const binds = {
     }));
   },
   appts() {
+    ensureRange();
+    app.querySelectorAll('[data-search]').forEach((b) => (b.onclick = searchSheet));
     const nc = document.getElementById('nagCsv'); if (nc) nc.onclick = (e) => runExport(e.target, 'csv');
     const nj = document.getElementById('nagJson'); if (nj) nj.onclick = (e) => runExport(e.target, 'json');
     const nl = document.getElementById('nagLater'); if (nl) nl.onclick = () => { try { localStorage.setItem('lastBackup', Date.now() - 23 * 864e5); } catch {} document.getElementById('backupNag')?.remove(); };

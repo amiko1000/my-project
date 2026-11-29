@@ -248,3 +248,8 @@ details.card summary { cursor: pointer; font-weight: 600; }
 .nag { border-color: #f59e0b; background: #fffbeb; }
 .nag .row { margin-top: 8px; }
 @media (prefers-color-scheme: dark) { .nag { background: #3a2f12; } }
+/* חיפוש לקוח */
+.icon-btn { border: 0; background: var(--bg); border-radius: 10px; width: 38px; height: 38px; font-size: 18px; cursor: pointer; }
+.sres-row { display: flex; gap: 10px; align-items: center; width: 100%; padding: 8px 0; border: 0; border-top: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: right; cursor: pointer; }
+.sres-row span:nth-child(2) { color: var(--muted); }
+#sheet .card { max-height: 85vh; overflow-y: auto; }
