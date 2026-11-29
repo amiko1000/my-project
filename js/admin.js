@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js?v=1795912022';
-import { cloud, init, onChange, saveSettings, cancel, book, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795912022';
+import { ADMIN_EMAIL } from './config.js?v=1795914060';
+import { cloud, init, onChange, saveSettings, cancel, book, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795914060';
 
 let data = null;
 let isAdmin = false;
@@ -188,13 +188,17 @@ function sheet(html) {
 function apptSheet(id) {
   const a = data.appointments.find((x) => x.id === id); if (!a) return;
   const d = parseYmd(a.date), phone = (a.phone || '').replace(/\D/g, '');
+  const past = new Date(`${a.date}T${a.end}`) <= new Date(), gl = socialLinks(data.business).google;
   const el = sheet(`<h2>${esc(a.name || 'לקוח')}</h2>
     <div class="summary"><div><span>שירות</span><b>${esc(name(data.services, a.serviceId))}</b></div>
     <div><span>מועד</span><b>יום ${DAY_NAMES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} · ${a.start}–${a.end}</b></div>
     ${phone ? `<div><span>טלפון</span><b dir="ltr">${esc(a.phone)}</b></div>` : ''}${a.notes ? `<div><span>הערות</span><b>${esc(a.notes)}</b></div>` : ''}</div>
     ${phone ? `<div class="row" style="margin-top:12px"><a class="btn ghost sm" href="tel:${phone}">📞 חיוג</a>
       <a class="btn ghost sm" target="_blank" href="https://wa.me/972${phone.replace(/^0/, '')}?text=${encodeURIComponent(`היי ${a.name}, תזכורת לתור שלך ביום ${DAY_NAMES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} בשעה ${a.start}`)}">💬 תזכורת</a></div>` : ''}
-    <button class="btn danger full" id="cxl">ביטול התור</button>`);
+    ${past && phone && gl ? `<a class="btn full" style="margin-top:12px" target="_blank" href="https://wa.me/972${phone.replace(/^0/, '')}?text=${encodeURIComponent(`היי ${a.name}, תודה שהגעת! 🙏\nאם נהנית, אשמח מאוד אם תשאיר לי ביקורת קצרה בגוגל — זה עוזר לי המון:\n${gl}`)}">⭐ בקשת ביקורת בגוגל</a>` : ''}
+    ${past && !gl ? '<p class="muted" style="margin-top:10px">💡 הוסיפו קישור לביקורות בגוגל בהגדרות, ותוכלו לבקש מהלקוח ביקורת בלחיצה.</p>' : ''}
+    ${past ? '' : '<button class="btn danger full" id="cxl">ביטול התור</button>'}`);
+  if (!el.querySelector('#cxl')) return;
   el.querySelector('#cxl').onclick = () => {
     if (!confirm('לבטל את התור?')) return;
     el.hidden = true; cancel(id).then(render, (e) => { console.error(e); alert('הביטול נכשל'); });
@@ -373,6 +377,7 @@ const views = {
       ${f('instagram', '📷 אינסטגרם — קישור לפרופיל או שם משתמש')}
       ${f('tiktok', '🎵 טיקטוק — קישור לפרופיל או שם משתמש')}
       ${f('waze', '🚗 Waze — קישור (ב-Waze: שיתוף ← העתקת קישור) או כתובת. ריק = לפי הכתובת')}
+      ${f('google', '⭐ ביקורות בגוגל — קישור לכתיבת ביקורת (מ-Google Business Profile ← "בקשת ביקורות")')}
       <div id="preview" class="muted" style="font-size:13px;margin-top:8px"></div>
       <h2 style="margin-top:18px">עיצוב</h2>
       ${f('color', 'צבע ראשי', 'color')}
@@ -499,7 +504,7 @@ const binds = {
     const pv = () => {
       const f = Object.fromEntries(new FormData(document.getElementById('sf')));
       const L = socialLinks({ ...data.business, ...f });
-      const n = { whatsapp: 'וואטסאפ', phone: 'טלפון', instagram: 'אינסטגרם', tiktok: 'טיקטוק', waze: 'Waze' };
+      const n = { whatsapp: 'וואטסאפ', phone: 'טלפון', instagram: 'אינסטגרם', tiktok: 'טיקטוק', waze: 'Waze', google: 'ביקורת בגוגל' };
       document.getElementById('preview').innerHTML = 'בדיקת קישורים: ' + (Object.keys(n).filter((k) => L[k]).map((k) => `<a href="${esc(L[k])}" target="_blank" rel="noopener">${n[k]}</a>`).join(' · ') || 'אין');
     };
     document.getElementById('sf').oninput = pv; pv();

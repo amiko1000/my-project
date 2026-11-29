@@ -241,3 +241,6 @@ body:has(.fab) .install-btn { bottom: 96px; }
 .stable { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
 .stable th, .stable td { padding: 8px; border-bottom: 1px solid var(--border); text-align: right; }
 details.card summary { cursor: pointer; font-weight: 600; }
+.review-card { display: grid; gap: 4px; margin-top: 14px; padding: 14px; border-radius: 14px; background: #fff7d6; text-align: center; }
+.review-card .btn { margin-top: 6px; }
+@media (prefers-color-scheme: dark) { .review-card { background: #3a3215; } }

@@ -10,6 +10,7 @@ const DEFAULTS = {
     whatsapp: '972500000000',
     instagram: '',
     tiktok: '',
+    google: '',   // קישור לכתיבת ביקורת בגוגל (Google Business Profile)
     waze: '',     // קישור Waze או כתובת לניווט (ריק = לפי הכתובת)
     logo: 'icons/logo.png', // ברירת מחדל: הלוגו שבפרויקט (אפשר להחליף מהניהול)
     cover: '',    // קישור לתמונת רקע
@@ -44,7 +45,7 @@ const DEFAULTS = {
   appointments: [],   // {id, serviceId, staffId, date, start, end, name, phone, notes, status, createdAt}
 };
 
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795912022';
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795914060';
 
 // מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
 export const cloud = !!FIREBASE_CONFIG.apiKey;
@@ -77,7 +78,7 @@ export async function init({ admin = false } = {}) {
     addEventListener('storage', (e) => { if (e.key === KEY) { Object.assign(data, merge(local.read())); emit(); } });
     return data;
   }
-  const sdk = await import('./vendor/firebase.js?v=1795912022'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
+  const sdk = await import('./vendor/firebase.js?v=1795914060'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
   const fApp = sdk.initializeApp(FIREBASE_CONFIG);
   fb = { ...sdk, db: sdk.getFirestore(fApp), auth: sdk.getAuth(fApp) };
   data = merge();
@@ -128,7 +129,7 @@ export async function book(a, { mine = true } = {}) {
     batch.set(fb.doc(fb.db, 'cancelKeys', key), { slot: id }); // מפתח סודי לביטול — רק מי שקבע את התור יודע אותו
     await batch.commit();
   }
-  if (mine) addMine({ id, key });
+  if (mine) addMine({ id, key, date: slot.date, end: slot.end }); // תאריך — כדי לדעת אחר כך שהלקוח כבר הגיע
   return { id, ...slot, ...priv };
 }
 
@@ -260,6 +261,7 @@ export function socialLinks(b) {
     phone: digits(b.phone) ? `tel:${digits(b.phone)}` : '',
     instagram: link(b.instagram) || (b.instagram ? `https://instagram.com/${encodeURIComponent(handle(b.instagram))}` : ''),
     tiktok: link(b.tiktok) || (b.tiktok ? `https://www.tiktok.com/@${encodeURIComponent(handle(b.tiktok))}` : ''),
+    google: link(b.google),
     waze: link(b.waze) || ((b.waze || b.address) ? `https://waze.com/ul?q=${encodeURIComponent(b.waze || b.address)}&navigate=yes` : ''),
   };
 }
