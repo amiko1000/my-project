@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795982599';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795982625';
 
 let data = null;
 const app = document.getElementById('app');
@@ -40,9 +40,8 @@ function renderHeader() {
   const gal = document.getElementById('gallery');
   gal.hidden = !g.length;
   // גלריה בסגנון "סטוריז": כרטיסים גבוהים בגלילה לצדדים, ועל כל אחד עיגול עם הלוגו והשם
-  const who = data.staff[0]?.name || b.name;
   gal.innerHTML = g.map((_, i) => `<figure class="gcard" data-i="${i}"><img class="gphoto" alt="" loading="lazy">
-    <span class="gav"><img class="glogo" alt=""></span><figcaption>${esc(who)}</figcaption></figure>`).join('');
+    <span class="gav"><img class="glogo" alt=""></span></figure>`).join('');
   gal.querySelectorAll('.gcard').forEach((el) => imageSrc(g[+el.dataset.i]).then((src) => { if (src) el.querySelector('.gphoto').src = src; }));
   // חצים: "עוד תמונות" (גלילה שמאלה ב-RTL) ו"חזרה"; נעלמים בקצוות
   const step = () => (gal.querySelector('.gcard')?.offsetWidth || 160) + 14;
