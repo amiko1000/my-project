@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js?v=1795910275';
-import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795910275';
+import { ADMIN_EMAIL } from './config.js?v=1795910757';
+import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795910757';
 
 let data = null;
 let isAdmin = false;
@@ -32,7 +32,7 @@ function weekView() {
     </div>`;
   }).join('');
   const last = days[6];
-  return `<div class="card">${viewToggle()}
+  return `${notifyBar()}<div class="card">${viewToggle()}
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" style="flex:0" data-shift="-7">→</button>
       <b style="text-align:center">${days[0].getDate()}/${days[0].getMonth() + 1} – ${last.getDate()}/${last.getMonth() + 1}</b>
       <button class="btn ghost sm" style="flex:0" data-shift="7">←</button></div>
@@ -79,6 +79,56 @@ function render() {
 
 const name = (list, id) => list.find((x) => x.id === id)?.name ?? '—';
 
+// ---------- התראות על תורים חדשים ----------
+// כשהאפליקציה פתוחה (או ברקע זמן קצר) — התראה עם צליל לכל תור חדש שנקבע.
+const canNotify = 'Notification' in window;
+const notifyBar = () => {
+  if (!canNotify) return '';
+  if (Notification.permission === 'granted') return '<p class="muted notif-on">🔔 התראות על תורים חדשים פעילות</p>';
+  if (Notification.permission === 'denied') return '<p class="muted">🔕 התראות חסומות. אפשר להפעיל בהגדרות הדפדפן ← הגדרות אתר ← התראות.</p>';
+  return '<button class="btn full" id="enableNotif">🔔 הפעלת התראות על תורים חדשים</button>';
+};
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.18].forEach((t, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = i ? 1046 : 784; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.16);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.17);
+    });
+  } catch {}
+}
+async function showNotif(title, body) {
+  beep(); navigator.vibrate?.([200, 100, 200]);
+  const banner = document.getElementById('newBanner');
+  if (banner) { banner.textContent = `${title} — ${body}`; banner.hidden = false; clearTimeout(banner._t); banner._t = setTimeout(() => (banner.hidden = true), 8000); }
+  if (!canNotify || Notification.permission !== 'granted') return;
+  const opts = { body, icon: 'icons/admin-192.png', badge: 'icons/admin-192.png', tag: 'booking-' + Date.now(), lang: 'he', dir: 'rtl' };
+  try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) return reg.showNotification(title, opts); } catch {}
+  try { new Notification(title, opts); } catch {}
+}
+let known = null;            // מזהי תורים שכבר ראינו
+const pending = new Set();
+function checkNewBookings() {
+  const booked = data.appointments.filter((a) => a.status === 'booked');
+  if (!known) { known = new Set(booked.map((a) => a.id)); return; }   // טעינה ראשונה — לא מתריעים על תורים ישנים
+  for (const a of booked) if (!known.has(a.id)) { known.add(a.id); pending.add(a.id); }
+  if (!pending.size) return;
+  // מחכים רגע שפרטי הלקוח (שם) ייטענו
+  clearTimeout(checkNewBookings._t);
+  checkNewBookings._t = setTimeout(() => {
+    for (const id of pending) {
+      const a = data.appointments.find((x) => x.id === id); if (!a) continue;
+      const d = parseYmd(a.date);
+      showNotif('📅 תור חדש!', `${a.name || 'לקוח'} · ${name(data.services, a.serviceId)} · יום ${DAY_NAMES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} בשעה ${a.start}`);
+    }
+    pending.clear();
+  }, 1500);
+}
+
 const views = {
   // ---------- יומן תורים ----------
   appts() {
@@ -90,7 +140,7 @@ const views = {
     ].sort((a, b) => toMin(a.start) - toMin(b.start));
     const booked = items.filter((x) => x.kind === 'appt' && x.status === 'booked');
     const income = booked.reduce((s, a) => s + (data.services.find((x) => x.id === a.serviceId)?.price || 0), 0);
-    return `<div class="card">${viewToggle()}
+    return `${notifyBar()}<div class="card">${viewToggle()}
       <div class="row" style="margin-top:10px"><button class="btn ghost sm" style="flex:0" data-shift="-1">→</button>
         <input type="date" id="day" value="${day}"><button class="btn ghost sm" style="flex:0" data-shift="1">←</button></div>
       <p class="muted">יום ${DAY_NAMES[d.getDay()]} · ${booked.length} תורים · ₪${income} צפי הכנסה</p>
@@ -215,6 +265,8 @@ const binds = {
     }));
   },
   appts() {
+    const en = document.getElementById('enableNotif');
+    if (en) en.onclick = async () => { await Notification.requestPermission(); render(); if (Notification.permission === 'granted') showNotif('🔔 התראות הופעלו', 'תקבלו התראה על כל תור חדש'); };
     app.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { setView(b.dataset.view); render(); }));
     app.querySelectorAll('[data-goday]').forEach((b) => (b.onclick = () => { day = b.dataset.goday; setView('day'); render(); }));
     app.querySelectorAll('[data-shift]').forEach((b) => (b.onclick = () => {
@@ -289,7 +341,8 @@ const binds = {
 app.innerHTML = '<p class="muted" style="text-align:center">טוען...</p>';
 init({ admin: true }).then((d) => {
   data = d;
-  watchAdmin((ok) => { isAdmin = ok; render(); });
+  checkNewBookings(); // רושמים את התורים הקיימים, כדי להתריע רק על חדשים
+  watchAdmin((ok) => { isAdmin = ok; render(); if (ok) checkNewBookings(); });
   // עדכון חי של היומן כשנכנס תור חדש
-  onChange(() => { if (isAdmin && tab === 'appts') render(); });
+  onChange(() => { if (isAdmin) checkNewBookings(); if (isAdmin && tab === 'appts') render(); });
 }).catch((e) => { console.error(e); app.innerHTML = '<p class="muted">שגיאה בטעינה. רעננו את הדף.</p>'; });

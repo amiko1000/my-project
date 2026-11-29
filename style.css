@@ -171,3 +171,8 @@ body:not(.can-install) .install-btn, body:not(.can-install) .install-card { disp
 .install-card { display: grid; gap: 4px; padding: 14px; border-radius: 14px; background: var(--primary-soft); text-align: center; }
 .install-card .btn { margin-top: 6px; }
 footer { padding-bottom: 90px; }
+
+/* באנר תור חדש בניהול */
+.new-banner { position: sticky; top: 0; z-index: 15; background: #1f9d55; color: #fff; padding: 12px 16px; text-align: center; font-weight: 600; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+.new-banner[hidden] { display: none; }
+.notif-on { text-align: center; margin: 0 0 10px; }

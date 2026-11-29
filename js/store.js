@@ -44,7 +44,7 @@ const DEFAULTS = {
   appointments: [],   // {id, serviceId, staffId, date, start, end, name, phone, notes, status, createdAt}
 };
 
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795910275';
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795910757';
 
 // מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
 export const cloud = !!FIREBASE_CONFIG.apiKey;
@@ -71,8 +71,13 @@ const local = {
 
 // ---------- טעינה ----------
 export async function init({ admin = false } = {}) {
-  if (!cloud) { data = merge(local.read()); emit(); return data; }
-  const sdk = await import('./vendor/firebase.js?v=1795910275'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
+  if (!cloud) {
+    data = merge(local.read()); emit();
+    // מצב הדגמה: עדכון כשנקבע תור בלשונית אחרת
+    addEventListener('storage', (e) => { if (e.key === KEY) { Object.assign(data, merge(local.read())); emit(); } });
+    return data;
+  }
+  const sdk = await import('./vendor/firebase.js?v=1795910757'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
   const fApp = sdk.initializeApp(FIREBASE_CONFIG);
   fb = { ...sdk, db: sdk.getFirestore(fApp), auth: sdk.getAuth(fApp) };
   data = merge();
