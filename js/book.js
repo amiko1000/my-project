@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795914162';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795914399';
 
 let data = null;
 const app = document.getElementById('app');
@@ -31,7 +31,7 @@ function renderHeader() {
   const icon = (k, href, label) => `<a href="${href}" target="_blank" rel="noopener" aria-label="${label}"><svg viewBox="0 0 24 24">${I[k]}</svg></a>`;
   const links = [];
   const L = socialLinks(b);
-  const names = { whatsapp: 'וואטסאפ', phone: 'טלפון', instagram: 'אינסטגרם', tiktok: 'טיקטוק', waze: 'ניווט ב-Waze', google: 'ביקורות בגוגל' };
+  const names = { whatsapp: 'וואטסאפ', phone: 'טלפון', instagram: 'אינסטגרם', tiktok: 'טיקטוק', waze: 'ניווט ב-Waze' }; // ביקורות בגוגל — לא בשורת הכפתורים, אלא אחרי קביעת התור
   for (const k of Object.keys(names)) if (L[k]) links.push(icon(k, esc(L[k]), names[k]));
   document.getElementById('bizLinks').innerHTML = links.join('');
 
@@ -160,6 +160,7 @@ function vDone() {
       ${data.business.whatsapp ? `<a class="btn ghost" href="${wa}" target="_blank">💬 שליחת אישור בוואטסאפ</a>` : ''}
       <div class="install-card"><b>📲 בפעם הבאה — בלחיצה אחת</b><span class="muted">התקינו את האפליקציה שלנו למסך הבית</span>
         <button class="btn install-cta">התקנת האפליקציה</button></div>
+      ${socialLinks(data.business).google ? `<a class="btn review-btn" href="${esc(socialLinks(data.business).google)}" target="_blank" rel="noopener">⭐ ביקורת בגוגל</a>` : ''}
       <button class="btn" id="again">קביעת תור נוסף</button>
     </div></div>`;
 }
