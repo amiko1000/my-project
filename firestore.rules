@@ -8,6 +8,7 @@ service cloud.firestore {
         && request.auth.token.email.lower() == 'amiko1000@gmail.com';
     }
     function isTime(t) { return t is string && t.matches('^[0-2][0-9]:[0-5][0-9]$'); }
+    function slotAfter(id) { return getAfter(/databases/$(database)/documents/slots/$(id)).data; }
 
     // הגדרות העסק — כולם קוראים, רק המנהל כותב
     match /config/{doc} {
@@ -15,7 +16,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // תורים בלי פרטים אישיים — כולם רואים, כדי לחשב שעות פנויות
+    // תורים בלי פרטים אישיים
     match /slots/{id} {
       allow read: if true;
       allow create: if request.resource.data.keys().hasOnly(['serviceId', 'staffId', 'date', 'start', 'end', 'status', 'createdAt'])
@@ -34,13 +35,53 @@ service cloud.firestore {
 
     // פרטי הלקוח (שם, טלפון) — רק המנהל רואה
     match /customers/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['name', 'phone', 'notes'])
+      allow create: if request.resource.data.keys().hasOnly(['name', 'phone', 'notes', 'date'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() < 80
         && request.resource.data.phone is string && request.resource.data.phone.matches('^0[0-9]{8,9}$')
         && request.resource.data.notes is string && request.resource.data.notes.size() < 500
+        && (!('date' in request.resource.data) || request.resource.data.date == slotAfter(id).date)
         && !exists(/databases/$(database)/documents/customers/$(id))
-        && getAfter(/databases/$(database)/documents/slots/$(id)).data.status == 'booked';
+        && slotAfter(id).status == 'booked';
       allow read, update, delete: if isAdmin();
+    }
+
+    // שעות תפוסות — מסמך אחד לכל חודש, גלוי לכולם (בלי פרטים אישיים).
+    // לקוח יכול רק להוסיף את התור שלו (יחד עם יצירת התור) או להסיר תור שבוטל.
+    function validEntry(ym, id, e) {
+      let s = slotAfter(id);
+      return e.keys().hasOnly(['d', 's', 'e', 'p']) && s.status == 'booked'
+        && e.d == s.date && e.s == s.start && e.e == s.end && e.p == s.staffId && s.date.matches(ym + '-.*');
+    }
+    match /busy/{ym} {
+      allow read: if true;
+      allow create: if isAdmin() || (
+        request.resource.data.keys().hasOnly(['slots', 'last'])
+        && request.resource.data.slots.keys().hasOnly([request.resource.data.last])
+        && validEntry(ym, request.resource.data.last, request.resource.data.slots[request.resource.data.last]));
+      allow update: if isAdmin() || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slots', 'last'])
+        && request.resource.data.slots.diff(resource.data.slots).affectedKeys().hasOnly([request.resource.data.last])
+        && (
+          // הוספת תור חדש
+          (!(request.resource.data.last in resource.data.slots) && request.resource.data.last in request.resource.data.slots
+            && validEntry(ym, request.resource.data.last, request.resource.data.slots[request.resource.data.last]))
+          // הסרת תור שבוטל
+          || (!(request.resource.data.last in request.resource.data.slots) && slotAfter(request.resource.data.last).status == 'cancelled')
+        ));
+      allow delete: if isAdmin();
+    }
+
+    // מנעולי זמן (רבע שעה) — מונעים קביעה כפולה: אם המנעול כבר קיים, הקביעה נדחית
+    match /locks/{lid} {
+      allow create: if request.resource.data.keys().hasOnly(['a'])
+        && slotAfter(request.resource.data.a).status == 'booked'
+        && lid.matches(slotAfter(request.resource.data.a).date + '_' + slotAfter(request.resource.data.a).staffId + '_[0-9]{4}');
+      allow delete: if isAdmin() || resource == null || slotAfter(resource.data.a).status == 'cancelled';
+    }
+
+    // סיכומי סטטיסטיקה חודשיים — רק המנהל
+    match /stats/{ym} {
+      allow read, write: if isAdmin();
     }
 
     // תמונות (לוגו, נושא, גלריה) — כולם רואים, רק המנהל מעלה ומוחק
@@ -55,7 +96,7 @@ service cloud.firestore {
     match /cancelKeys/{key} {
       allow create: if key.size() >= 32 && request.resource.data.keys().hasOnly(['slot'])
         && !exists(/databases/$(database)/documents/cancelKeys/$(key))
-        && getAfter(/databases/$(database)/documents/slots/$(request.resource.data.slot)).data.status == 'booked'
+        && slotAfter(request.resource.data.slot).status == 'booked'
         && !exists(/databases/$(database)/documents/slots/$(request.resource.data.slot));
       allow read, update, delete: if isAdmin();
     }

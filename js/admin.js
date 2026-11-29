@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js?v=1795914399';
-import { cloud, init, onChange, saveSettings, cancel, book, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795914399';
+import { ADMIN_EMAIL } from './config.js?v=1795975264';
+import { cloud, init, onChange, saveSettings, cancel, book, monthItems, allAppointments, syncBusy, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795975264';
 
 let data = null;
 let isAdmin = false;
@@ -32,7 +32,7 @@ function weekView() {
     </div>`;
   }).join('');
   const last = days[6];
-  return `${notifyBar()}<div class="card">${viewToggle()}
+  return `${backupNag()}${notifyBar()}<div class="card">${viewToggle()}
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" style="flex:0" data-shift="-7">→</button>
       <b style="text-align:center">${days[0].getDate()}/${days[0].getMonth() + 1} – ${last.getDate()}/${last.getMonth() + 1}</b>
       <button class="btn ghost sm" style="flex:0" data-shift="7">←</button></div>
@@ -201,7 +201,7 @@ function apptSheet(id) {
   if (!el.querySelector('#cxl')) return;
   el.querySelector('#cxl').onclick = () => {
     if (!confirm('לבטל את התור?')) return;
-    el.hidden = true; cancel(id).then(render, (e) => { console.error(e); alert('הביטול נכשל'); });
+    el.hidden = true; cancel(a).then(render, (e) => { console.error(e); alert('הביטול נכשל'); });
   };
 }
 function newApptSheet() {
@@ -229,7 +229,7 @@ function newApptSheet() {
         name: f.name.value.trim(), phone: f.phone.value.trim(), notes: f.notes.value.trim() }, { mine: false });
       known?.add(r.id); // תור שקבעתי בעצמי — בלי התראה
       el.hidden = true; day = f.date.value; render();
-    } catch (err) { console.error(err); alert('לא הצלחנו לקבוע את התור'); btn.disabled = false; }
+    } catch (err) { console.error(err); alert(err.code === 'taken' ? 'השעה הזו כבר תפוסה' : 'לא הצלחנו לקבוע את התור'); btn.disabled = false; }
   };
 }
 
@@ -253,9 +253,24 @@ function hbars(items, valueFmt = fmt) {
   return `<div class="hbars">${items.map((i) => `<div class="hb" data-tip="${esc(i.tip || '')}"><span class="hl2">${esc(i.label)}</span>
     <div class="htrack"><div class="hbar" style="width:${(i.v / max) * 100}%"></div></div><b>${valueFmt(i.v)}</b></div>`).join('')}</div>`;
 }
+// טעינת סיכומי החודשים (חודש שהסתיים — מסמך סיכום אחד; החודשים האחרונים — מהזיכרון)
+const statCache = new Map(); let statLoading = null;
+async function loadStats(months) {
+  const need = months.filter((m) => !statCache.has(m));
+  const res = await Promise.all(need.map((m) => monthItems(m).catch((e) => { console.error(e); return []; })));
+  need.forEach((m, i) => statCache.set(m, res[i].map((x) => ({ date: x.d, start: x.s, serviceId: x.v, status: x.st, phone: x.p }))));
+}
 function statsView() {
   const price = (a) => data.services.find((s) => s.id === a.serviceId)?.price || 0;
-  const inMonth = (ym) => data.appointments.filter((a) => a.date.startsWith(ym));
+  const want = Array.from({ length: 13 }, (_, i) => shiftMonth(statMonth, i - 12));
+  // חודשים אחרונים — תמיד מהזיכרון העדכני (בלי קריאות)
+  const recentFrom = ymd(new Date(Date.now() - 69 * 864e5)).slice(0, 7);
+  for (const m of want) if (m > recentFrom) statCache.set(m, data.appointments.filter((a) => a.date.startsWith(m)));
+  if (want.some((m) => !statCache.has(m))) {
+    if (!statLoading) statLoading = loadStats(want).finally(() => { statLoading = null; if (tab === 'stats') render(); });
+    return '<div class="card"><p class="muted" style="text-align:center">טוען סטטיסטיקות...</p></div>';
+  }
+  const inMonth = (ym) => statCache.get(ym) || [];
   const booked = (ym) => inMonth(ym).filter((a) => a.status === 'booked');
   const cur = booked(statMonth), prev = booked(shiftMonth(statMonth, -1));
   const cancelled = inMonth(statMonth).filter((a) => a.status === 'cancelled').length;
@@ -264,7 +279,7 @@ function statsView() {
   const done = cur.filter((a) => a.date < today || (a.date === today && a.end <= new Date().toTimeString().slice(0, 5))).length;
   // לקוחות חדשים: טלפון שלא הופיע בשום תור לפני החודש
   const firstSeen = new Map();
-  for (const a of [...data.appointments].filter((x) => x.status === 'booked' && x.phone).sort((x, y) => x.date.localeCompare(y.date)))
+  for (const a of [...statCache.values()].flat().filter((x) => x.status === 'booked' && x.phone).sort((x, y) => x.date.localeCompare(y.date)))
     if (!firstSeen.has(a.phone)) firstSeen.set(a.phone, a.date);
   const uniq = new Set(cur.map((a) => a.phone).filter(Boolean));
   const fresh = [...uniq].filter((p) => (firstSeen.get(p) || '').startsWith(statMonth)).length;
@@ -301,6 +316,38 @@ function statsView() {
     <div class="tip" id="tip" hidden></div>`;
 }
 
+// ---------- גיבוי וייצוא ----------
+const lastBackup = () => { try { return +localStorage.getItem('lastBackup') || 0; } catch { return 0; } };
+const lastBackupText = () => lastBackup() ? `גיבוי אחרון מהמכשיר הזה: ${new Date(lastBackup()).toLocaleDateString('he-IL')}` : 'עדיין לא נעשה גיבוי מהמכשיר הזה.';
+const download = (content, name, type) => {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+  document.body.append(a); a.click(); a.remove();
+};
+async function runExport(btn, kind) {
+  const label = btn.textContent; btn.disabled = true; btn.textContent = 'מכין קובץ...';
+  try {
+    const all = await allAppointments();
+    const stamp = ymd(new Date());
+    if (kind === 'csv') {
+      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [['תאריך', 'יום', 'שעה', 'עד', 'שירות', 'מחיר', 'לקוח', 'טלפון', 'הערות', 'סטטוס'],
+        ...all.map((a) => { const sv = data.services.find((x) => x.id === a.serviceId);
+          return [a.date, DAY_NAMES[parseYmd(a.date).getDay()], a.start, a.end, sv?.name || '', sv?.price ?? '', a.name || '', a.phone || '', a.notes || '', a.status === 'cancelled' ? 'בוטל' : 'נקבע']; })];
+      download('﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n'), `appointments-${stamp}.csv`, 'text/csv;charset=utf-8');
+    } else {
+      const settings = { business: data.business, services: data.services, staff: data.staff, hours: data.hours, daysOff: data.daysOff, blocks: data.blocks };
+      download(JSON.stringify({ exportedAt: new Date().toISOString(), settings, appointments: all }, null, 2), `backup-${stamp}.json`, 'application/json');
+    }
+    try { localStorage.setItem('lastBackup', Date.now()); } catch {}
+    document.getElementById('backupNag')?.remove();
+  } catch (e) { console.error(e); alert('הייצוא נכשל. בדקו את החיבור לאינטרנט.'); }
+  btn.disabled = false; btn.textContent = label;
+}
+// תזכורת חודשית לגיבוי
+const backupNag = () => Date.now() - lastBackup() > 30 * 864e5
+  ? `<div class="card nag" id="backupNag"><b>💾 הגיע הזמן לגיבוי החודשי</b><p class="muted">שומר עותק של כל התורים והלקוחות אצלך בטלפון.</p>
+     <div class="row"><button class="btn sm" id="nagCsv">📊 אקסל</button><button class="btn ghost sm" id="nagJson">💾 גיבוי מלא</button><button class="btn ghost sm" id="nagLater">אחר כך</button></div></div>` : '';
+
 const views = {
   stats: () => statsView(),
   // ---------- יומן תורים ----------
@@ -313,7 +360,7 @@ const views = {
     ].sort((a, b) => toMin(a.start) - toMin(b.start));
     const booked = items.filter((x) => x.kind === 'appt' && x.status === 'booked');
     const income = booked.reduce((s, a) => s + (data.services.find((x) => x.id === a.serviceId)?.price || 0), 0);
-    return `${notifyBar()}${dayTimeline(d, booked.length, income)}
+    return `${backupNag()}${notifyBar()}${dayTimeline(d, booked.length, income)}
     <div class="card"><h2>חסימת זמן / יום חופש</h2><form id="bf">
       <div class="row"><div><label>מ-</label><input name="from" type="time" value="12:00" required></div><div><label>עד</label><input name="to" type="time" value="13:00" required></div></div>
       <label>למי</label><select name="staffId"><option value="all">כולם</option>${data.staff.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
@@ -386,7 +433,10 @@ const views = {
       ${f('minNoticeMinutes', 'זמן מינימלי לפני תור (דק׳)', 'number')}${f('cancelHoursBefore', 'ביטול עצמי עד X שעות לפני', 'number')}
       ${cloud ? '' : f('adminPin', 'קוד מנהל', 'password')}
       <button class="btn full">שמירה</button></form>
-      <button class="btn ghost full" id="export">📥 גיבוי נתונים</button>
+      <h2 style="margin-top:18px">גיבוי וייצוא</h2>
+      <p class="muted">${lastBackupText()}</p>
+      <button class="btn full" id="exportCsv">📊 ייצוא כל התורים לאקסל</button>
+      <button class="btn ghost full" id="export">💾 גיבוי מלא (קובץ)</button>
       <button class="btn ghost full" id="logout">יציאה</button></div>`;
   },
 };
@@ -435,6 +485,9 @@ const binds = {
     }));
   },
   appts() {
+    const nc = document.getElementById('nagCsv'); if (nc) nc.onclick = (e) => runExport(e.target, 'csv');
+    const nj = document.getElementById('nagJson'); if (nj) nj.onclick = (e) => runExport(e.target, 'json');
+    const nl = document.getElementById('nagLater'); if (nl) nl.onclick = () => { try { localStorage.setItem('lastBackup', Date.now() - 23 * 864e5); } catch {} document.getElementById('backupNag')?.remove(); };
     const en = document.getElementById('enableNotif');
     if (en) en.onclick = async () => { await Notification.requestPermission(); render(); if (Notification.permission === 'granted') showNotif('🔔 התראות הופעלו', 'תקבלו התראה על כל תור חדש'); };
     app.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { setView(b.dataset.view); render(); }));
@@ -453,7 +506,7 @@ const binds = {
     const tl = app.querySelector('.timeline .tevent, .timeline .nowline');
     if (tl && !render._scrolled) { render._scrolled = true; tl.scrollIntoView({ block: 'center' }); }
     app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
-      if (confirm('לבטל את התור?')) cancel(b.dataset.cancel).then(render, (e) => { console.error(e); alert('הביטול נכשל'); });
+      if (confirm('לבטל את התור?')) cancel(data.appointments.find((x) => x.id === b.dataset.cancel) || b.dataset.cancel).then(render, (e) => { console.error(e); alert('הביטול נכשל'); });
     }));
     app.querySelectorAll('[data-unblock]').forEach((b) => (b.onclick = () => { data.blocks = data.blocks.filter((x) => x.id !== b.dataset.unblock); commit(); }));
     document.getElementById('bf').onsubmit = (e) => {
@@ -508,10 +561,8 @@ const binds = {
       document.getElementById('preview').innerHTML = 'בדיקת קישורים: ' + (Object.keys(n).filter((k) => L[k]).map((k) => `<a href="${esc(L[k])}" target="_blank" rel="noopener">${n[k]}</a>`).join(' · ') || 'אין');
     };
     document.getElementById('sf').oninput = pv; pv();
-    document.getElementById('export').onclick = () => {
-      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: 'backup.json' });
-      a.click();
-    };
+    document.getElementById('export').onclick = (e) => runExport(e.target, 'json');
+    document.getElementById('exportCsv').onclick = (e) => runExport(e.target, 'csv');
     document.getElementById('logout').onclick = async () => { await adminLogout(); isAdmin = false; render(); };
   },
 };
@@ -520,7 +571,7 @@ app.innerHTML = '<p class="muted" style="text-align:center">טוען...</p>';
 init({ admin: true }).then((d) => {
   data = d;
   checkNewBookings(); // רושמים את התורים הקיימים, כדי להתריע רק על חדשים
-  watchAdmin((ok) => { isAdmin = ok; render(); if (ok) checkNewBookings(); });
+  watchAdmin((ok) => { isAdmin = ok; render(); if (ok) { checkNewBookings(); syncBusy().then((n) => n && console.info('synced', n)); } });
   // עדכון חי של היומן כשנכנס תור חדש
   onChange(() => { if (isAdmin) checkNewBookings(); if (isAdmin && tab === 'appts') render(); });
 }).catch((e) => { console.error(e); app.innerHTML = '<p class="muted">שגיאה בטעינה. רעננו את הדף.</p>'; });

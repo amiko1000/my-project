@@ -245,3 +245,6 @@ details.card summary { cursor: pointer; font-weight: 600; }
 .review-card .btn { margin-top: 6px; }
 @media (prefers-color-scheme: dark) { .review-card { background: #3a3215; } }
 .review-btn { background: #fff; color: #1d2130; border: 1px solid var(--border); }
+.nag { border-color: #f59e0b; background: #fffbeb; }
+.nag .row { margin-top: 8px; }
+@media (prefers-color-scheme: dark) { .nag { background: #3a2f12; } }

@@ -45,11 +45,13 @@ const DEFAULTS = {
   appointments: [],   // {id, serviceId, staffId, date, start, end, name, phone, notes, status, createdAt}
 };
 
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795914399';
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795975264';
 
 // מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
 export const cloud = !!FIREBASE_CONFIG.apiKey;
 let fb = null;            // מודולי Firebase אחרי טעינה
+const adminFrom = () => ymd(new Date(Date.now() - 70 * 864e5)); // כמה אחורה המנהל טוען תורים מלאים
+const UNIT = 15;          // נעילת זמן ביחידות של 15 דקות — מונע קביעה כפולה של אותה שעה
 let data = null;          // כל הנתונים בזיכרון
 const listeners = new Set();
 const emit = () => listeners.forEach((f) => f(data));
@@ -78,24 +80,40 @@ export async function init({ admin = false } = {}) {
     addEventListener('storage', (e) => { if (e.key === KEY) { Object.assign(data, merge(local.read())); emit(); } });
     return data;
   }
-  const sdk = await import('./vendor/firebase.js?v=1795914399'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
+  const sdk = await import('./vendor/firebase.js?v=1795975264'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
   const fApp = sdk.initializeApp(FIREBASE_CONFIG);
   fb = { ...sdk, db: sdk.getFirestore(fApp), auth: sdk.getAuth(fApp) };
+  // לבדיקות בלבד: במחשב מקומי עם ?emulator — עובדים מול עותק מקומי של Firebase ולא מול הנתונים האמיתיים
+  if (location.hostname === 'localhost' && new URLSearchParams(location.search).has('emulator')) {
+    sdk.connectFirestoreEmulator(fb.db, '127.0.0.1', 8080);
+    sdk.connectAuthEmulator(fb.auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  }
   data = merge();
   const snap = await fb.getDoc(fb.doc(fb.db, 'config', 'main'));
   if (snap.exists()) Object.assign(data, merge(snap.data()), { appointments: [] });
   fb.onSnapshot(fb.doc(fb.db, 'config', 'main'), (s) => { if (s.exists()) { Object.assign(data, merge(s.data()), { appointments: data.appointments }); emit(); } });
-  // תורים (ללא פרטים אישיים) — גלוי לכולם כדי לחשב שעות פנויות
-  // לקוחות: רק תורים מהיום והלאה. מנהל: כל ההיסטוריה (לסטטיסטיקות)
-  const today = admin ? '0000-00-00' : ymd(new Date());
-  // מחכים לרשימת התורים הראשונה לפני שמציגים שעות פנויות (אחרת אפשר לקבוע על שעה תפוסה)
-  await new Promise((resolve, reject) => {
-    fb.onSnapshot(fb.query(fb.collection(fb.db, 'slots'), fb.where('date', '>=', today)), (s) => {
-      const details = new Map(data.appointments.map((a) => [a.id, a]));
-      data.appointments = s.docs.map((d) => ({ ...(details.get(d.id) || {}), ...d.data(), id: d.id }));
-      emit(); resolve();
-    }, reject);
-  });
+  if (admin) {
+    // מנהל: תורים מלאים מ-70 יום אחורה והלאה (יומן, התראות, החודש הנוכחי בסטטיסטיקות)
+    await new Promise((resolve, reject) => {
+      fb.onSnapshot(fb.query(fb.collection(fb.db, 'slots'), fb.where('date', '>=', adminFrom())), (s) => {
+        const details = new Map(data.appointments.map((a) => [a.id, a]));
+        data.appointments = s.docs.map((d) => ({ ...(details.get(d.id) || {}), ...d.data(), id: d.id }));
+        emit(); resolve();
+      }, reject);
+    });
+  } else {
+    // לקוח: רק דף "שעות תפוסות" אחד לכל חודש (2–3 קריאות במקום קריאה לכל תור)
+    const months = [...new Set(Array.from({ length: (data.business.maxDaysAhead || 30) + 1 }, (_, i) =>
+      ymd(new Date(Date.now() + i * 864e5)).slice(0, 7)))];
+    const busy = {};
+    const rebuild = () => {
+      data.appointments = Object.values(busy).flatMap((m) => Object.entries(m).map(([id, e]) =>
+        ({ id, date: e.d, start: e.s, end: e.e, staffId: e.p, status: 'booked' })));
+    };
+    await Promise.all(months.map((ym) => new Promise((resolve, reject) => {
+      fb.onSnapshot(fb.doc(fb.db, 'busy', ym), (s) => { busy[ym] = s.data()?.slots || {}; rebuild(); emit(); resolve(); }, reject);
+    })));
+  }
   return data;
 }
 
@@ -113,33 +131,56 @@ export const myBookings = () => { try { return JSON.parse(localStorage.getItem(M
 const addMine = (b) => { try { localStorage.setItem(MY, JSON.stringify([...myBookings(), b])); } catch {} };
 const randKey = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join('');
 
+// מזהי "מנעולים" לכל רבע שעה שהתור תופס. אם המנעול כבר קיים — Firebase דוחה את הקביעה.
+const lockIds = (a) => {
+  const ids = [], st = toMin(a.start), en = toMin(a.end);
+  for (let u = Math.floor(st / UNIT) * UNIT; u < en; u += UNIT) ids.push(`${a.date}_${a.staffId}_${String(u).padStart(4, '0')}`);
+  return ids;
+};
+const busyEntry = (a) => ({ d: a.date, s: a.start, e: a.end, p: a.staffId });
+
 export async function book(a, { mine = true } = {}) {
   const key = randKey();
   const slot = { serviceId: a.serviceId, staffId: a.staffId, date: a.date, start: a.start, end: a.end, status: 'booked', createdAt: Date.now() };
   const priv = { name: a.name, phone: a.phone, notes: a.notes };
   let id;
   if (!cloud) {
-    id = uid(); const d = local.read(); d.appointments = [...(d.appointments || []), { id, ...slot, ...priv }]; local.write(d);
+    const d = local.read();
+    const clash = (d.appointments || []).some((x) => x.status === 'booked' && x.date === a.date && x.staffId === a.staffId &&
+      toMin(x.start) < toMin(a.end) && toMin(a.start) < toMin(x.end));
+    if (clash && toMin(a.end) > toMin(a.start)) throw Object.assign(new Error('taken'), { code: 'taken' });
+    id = uid(); d.appointments = [...(d.appointments || []), { id, ...slot, ...priv }]; local.write(d);
     data.appointments.push({ id, ...slot, ...priv }); emit();
   } else {
     const ref = fb.doc(fb.collection(fb.db, 'slots')); id = ref.id;
     const batch = fb.writeBatch(fb.db);
     batch.set(ref, slot);
-    batch.set(fb.doc(fb.db, 'customers', id), priv);
+    batch.set(fb.doc(fb.db, 'customers', id), { ...priv, date: slot.date });
     batch.set(fb.doc(fb.db, 'cancelKeys', key), { slot: id }); // מפתח סודי לביטול — רק מי שקבע את התור יודע אותו
-    await batch.commit();
+    batch.set(fb.doc(fb.db, 'busy', slot.date.slice(0, 7)), { slots: { [id]: busyEntry(slot) }, last: id }, { merge: true });
+    for (const lid of lockIds(slot)) batch.set(fb.doc(fb.db, 'locks', lid), { a: id });
+    try { await batch.commit(); }
+    catch (e) { if (e.code === 'permission-denied') throw Object.assign(new Error('taken'), { code: 'taken' }); throw e; }
   }
-  if (mine) addMine({ id, key, date: slot.date, end: slot.end }); // תאריך — כדי לדעת אחר כך שהלקוח כבר הגיע
+  if (mine) addMine({ id, key, date: slot.date, start: slot.start, end: slot.end, staffId: slot.staffId, serviceId: slot.serviceId });
   return { id, ...slot, ...priv };
 }
 
-export async function cancel(id, key) {
+// a = התור (מזהה, תאריך, שעות, איש צוות). לקוח מבטל עם המפתח הסודי שנשמר אצלו; מנהל בלי מפתח
+export async function cancel(a, key) {
+  if (typeof a === 'string') a = data.appointments.find((x) => x.id === a) || myBookings().find((x) => x.id === a) || { id: a };
+  const id = a.id;
   if (!cloud) {
-    const d = local.read(); const a = (d.appointments || []).find((x) => x.id === id); if (a) a.status = 'cancelled'; local.write(d);
-    const m = data.appointments.find((x) => x.id === id); if (m) m.status = 'cancelled'; emit(); return;
+    const d = local.read(); const x = (d.appointments || []).find((y) => y.id === id); if (x) x.status = 'cancelled'; local.write(d);
+    const m = data.appointments.find((y) => y.id === id); if (m) m.status = 'cancelled'; emit(); return;
   }
-  // לקוח מבטל עם המפתח הסודי שנשמר אצלו; מנהל מבטל בלי מפתח
-  await fb.updateDoc(fb.doc(fb.db, 'slots', id), key ? { status: 'cancelled', cancelKey: key } : { status: 'cancelled' });
+  const batch = fb.writeBatch(fb.db);
+  batch.update(fb.doc(fb.db, 'slots', id), key ? { status: 'cancelled', cancelKey: key } : { status: 'cancelled' });
+  if (a.date) {
+    batch.set(fb.doc(fb.db, 'busy', a.date.slice(0, 7)), { slots: { [id]: fb.deleteField() }, last: id }, { merge: true });
+    if (a.start && a.end && a.staffId) for (const lid of lockIds(a)) batch.delete(fb.doc(fb.db, 'locks', lid));
+  }
+  await batch.commit();
 }
 
 // ---------- כניסת מנהל ----------
@@ -181,6 +222,26 @@ export async function adminSetup(password) {
     return `נשלח מייל ל-${ADMIN_EMAIL} עם קישור לבחירת סיסמה (בדקו גם בספאם). אחרי שתבחרו סיסמה — היכנסו איתה כאן.`;
   }
 }
+// השלמה חד-פעמית: תורים עתידיים שנקבעו לפני מנגנון "השעות התפוסות" — מוסיפים אותם לסיכום החודשי
+export async function syncBusy() {
+  if (!cloud) return 0;
+  const today = ymd(new Date());
+  const future = data.appointments.filter((a) => a.status === 'booked' && a.date >= today && a.start && a.end);
+  let added = 0;
+  for (const ym of [...new Set(future.map((a) => a.date.slice(0, 7)))]) {
+    const snap = await fb.getDoc(fb.doc(fb.db, 'busy', ym));
+    const have = snap.data()?.slots || {};
+    const missing = future.filter((a) => a.date.startsWith(ym) && !have[a.id]);
+    if (!missing.length) continue;
+    const batch = fb.writeBatch(fb.db);
+    batch.set(fb.doc(fb.db, 'busy', ym), { slots: Object.fromEntries(missing.map((a) => [a.id, busyEntry(a)])), last: missing[0].id }, { merge: true });
+    for (const a of missing) for (const lid of lockIds(a)) batch.set(fb.doc(fb.db, 'locks', lid), { a: a.id });
+    await batch.commit().catch((e) => console.warn('syncBusy', ym, e.code));
+    added += missing.length;
+  }
+  return added;
+}
+
 export async function adminLogout() { if (cloud) await fb.signOut(fb.auth); try { sessionStorage.removeItem('admin'); } catch {} }
 
 // מחכה לבדיקת התחברות; במצב ענן גם טוען את פרטי הלקוחות
@@ -190,7 +251,7 @@ export function watchAdmin(cb) {
   fb.onAuthStateChanged(fb.auth, (u) => {
     const ok = !!u && u.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
     unsub?.(); unsub = null;
-    if (ok) unsub = fb.onSnapshot(fb.collection(fb.db, 'customers'), (s) => {
+    if (ok) unsub = fb.onSnapshot(fb.query(fb.collection(fb.db, 'customers'), fb.where('date', '>=', adminFrom())), (s) => {
       const det = new Map(s.docs.map((d) => [d.id, d.data()]));
       data.appointments = data.appointments.map((a) => ({ ...a, ...(det.get(a.id) || {}) }));
       data._details = det; emit();
@@ -201,6 +262,35 @@ export function watchAdmin(cb) {
 
 // תמיד מחזיר את פרטי הלקוח שנטענו (גם אחרי עדכון תורים)
 onChange((d) => { if (d?._details) d.appointments.forEach((a) => Object.assign(a, d._details.get(a.id) || {})); });
+
+// ---------- סטטיסטיקות: סיכום לכל חודש ----------
+// חודש שהסתיים נשמר פעם אחת כסיכום (stats/YYYY-MM), כך שפתיחת הסטטיסטיקות עולה ~13 קריאות בלבד.
+const toItem = (a) => ({ d: a.date, s: a.start, v: a.serviceId, st: a.status, p: a.phone || '' });
+export async function monthItems(ym) {
+  const nowYm = ymd(new Date()).slice(0, 7);
+  // חודשים שכולם בתוך חלון הטעינה של המנהל — מחשבים מהזיכרון, בלי קריאות נוספות
+  if (!cloud || ym > adminFrom().slice(0, 7)) return data.appointments.filter((a) => a.date.startsWith(ym)).map(toItem);
+  const ref = fb.doc(fb.db, 'stats', ym);
+  const snap = await fb.getDoc(ref);
+  if (snap.exists()) return snap.data().items;
+  const end = `${ym}-32`;
+  const [sl, cu] = await Promise.all([
+    fb.getDocs(fb.query(fb.collection(fb.db, 'slots'), fb.where('date', '>=', `${ym}-01`), fb.where('date', '<', end))),
+    fb.getDocs(fb.query(fb.collection(fb.db, 'customers'), fb.where('date', '>=', `${ym}-01`), fb.where('date', '<', end))),
+  ]);
+  const ph = new Map(cu.docs.map((d) => [d.id, d.data().phone]));
+  const items = sl.docs.map((d) => toItem({ ...d.data(), phone: ph.get(d.id) }));
+  if (ym < nowYm) await fb.setDoc(ref, { items, savedAt: Date.now() }).catch(() => {});
+  return items;
+}
+
+// ---------- ייצוא וגיבוי (מנהל) ----------
+export async function allAppointments() {
+  if (!cloud) return data.appointments;
+  const [sl, cu] = await Promise.all([fb.getDocs(fb.collection(fb.db, 'slots')), fb.getDocs(fb.collection(fb.db, 'customers'))]);
+  const det = new Map(cu.docs.map((d) => [d.id, d.data()]));
+  return sl.docs.map((d) => ({ id: d.id, ...d.data(), ...(det.get(d.id) || {}) })).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
 
 // ---------- תמונות ----------
 // התמונה מוקטנת בדפדפן ונשמרת כמסמך ב-Firestore (חינמי, בלי שירות אחסון נוסף).

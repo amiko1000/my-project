@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795914399';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795975264';
 
 let data = null;
 const app = document.getElementById('app');
@@ -167,10 +167,12 @@ function vDone() {
 
 // ---------- התורים שלי ----------
 function vMine() {
-  const mine = new Map(myBookings().map((b) => [b.id, b.key]));
   const now = new Date();
-  const list = data.appointments.filter((a) => mine.has(a.id) && a.status === 'booked' &&
-    new Date(`${a.date}T${a.end}`) > now).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  // התורים ששמורים במכשיר, שעדיין מופיעים כתפוסים (כלומר לא בוטלו)
+  const list = myBookings().map((b) => {
+    const live = data.appointments.find((a) => a.id === b.id && a.status === 'booked');
+    return live && { ...live, ...b, serviceId: b.serviceId || live.serviceId };
+  }).filter((a) => a && new Date(`${a.date}T${a.end}`) > now).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   // לקוח שכבר הגיע ב-30 הימים האחרונים — מבקשים ביקורת בגוגל
   const visited = myBookings().some((b) => {
     if (!b.date || !b.end) return false;
@@ -187,9 +189,10 @@ function vMine() {
     <p class="muted">מוצגים התורים שנקבעו מהמכשיר הזה.</p>
     ${(list.length ? list.map((a) => {
       const s = data.services.find((x) => x.id === a.serviceId);
+      const dd = parseYmd(a.date);
       const hoursLeft = (new Date(`${a.date}T${a.start}`) - now) / 36e5;
       const canCancel = hoursLeft >= data.business.cancelHoursBefore;
-      return `<div class="appt"><div><b>${esc(s?.name)}</b><br><span class="muted">${a.date} · ${a.start}</span></div>
+      return `<div class="appt"><div><b>${esc(s?.name || 'תור')}</b><br><span class="muted">יום ${DAY_NAMES[dd.getDay()]} ${dd.getDate()}/${dd.getMonth() + 1} · ${a.start}</span></div>
         ${canCancel ? `<button class="btn danger sm" data-cancel="${a.id}">ביטול</button>` : `<span class="muted">לביטול התקשרו</span>`}</div>`;
     }).join('') : '<p class="muted">אין תורים עתידיים.</p>')}
     ${review}
@@ -227,7 +230,9 @@ const bind = {
           end: toTime(toMin(state.time) + s.duration), name: f.name.trim(), phone: f.phone.trim(), notes: f.notes.trim() });
         go('done');
       } catch (err) {
-        console.error(err); alert('לא הצלחנו לשמור את התור. נסו שוב.'); btn.disabled = false; btn.textContent = 'אישור התור';
+        console.error(err);
+        if (err.code === 'taken') { alert('אופס, מישהו בדיוק תפס את השעה הזו. בחרו שעה אחרת.'); return go('time'); }
+        alert('לא הצלחנו לשמור את התור. בדקו את החיבור לאינטרנט ונסו שוב.'); btn.disabled = false; btn.textContent = 'אישור התור';
       }
     };
   },
@@ -246,8 +251,9 @@ const bind = {
   mine() {
     app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = async () => {
       if (!confirm('לבטל את התור?')) return;
-      const key = myBookings().find((x) => x.id === b.dataset.cancel)?.key;
-      try { await cancel(b.dataset.cancel, key); } catch (err) { console.error(err); alert('הביטול נכשל, נסו שוב או התקשרו לעסק.'); }
+      const mineB = myBookings().find((x) => x.id === b.dataset.cancel) || {};
+      const live = data.appointments.find((x) => x.id === b.dataset.cancel) || {};
+      try { await cancel({ ...live, ...mineB, id: b.dataset.cancel }, mineB.key); } catch (err) { console.error(err); alert('הביטול נכשל, נסו שוב או התקשרו לעסק.'); }
       render();
     }));
   },
