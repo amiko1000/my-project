@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795911578';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795911758';
 
 let data = null;
 const app = document.getElementById('app');
@@ -84,7 +84,7 @@ function render() {
 // ---------- 1. שירות ----------
 const vService = () => `${stepsBar()}<div class="card"><h2>בחרו שירות</h2><div class="list">
   ${data.services.map((s) => `<button class="opt" data-id="${s.id}">
-    <span>${esc(s.name)}<small>${s.duration} דק׳${s.desc ? ' · ' + esc(s.desc) : ''}</small></span>
+    <span>${esc(s.name)}<small>${[+s.duration ? `${s.duration} דק׳` : '', s.desc ? esc(s.desc) : ''].filter(Boolean).join(' · ')}</small></span>
     <span class="price">₪${s.price}</span></button>`).join('')}</div></div>`;
 
 // ---------- 2. איש צוות ----------

@@ -44,7 +44,7 @@ const DEFAULTS = {
   appointments: [],   // {id, serviceId, staffId, date, start, end, name, phone, notes, status, createdAt}
 };
 
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795911578';
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795911758';
 
 // מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
 export const cloud = !!FIREBASE_CONFIG.apiKey;
@@ -77,7 +77,7 @@ export async function init({ admin = false } = {}) {
     addEventListener('storage', (e) => { if (e.key === KEY) { Object.assign(data, merge(local.read())); emit(); } });
     return data;
   }
-  const sdk = await import('./vendor/firebase.js?v=1795911578'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
+  const sdk = await import('./vendor/firebase.js?v=1795911758'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
   const fApp = sdk.initializeApp(FIREBASE_CONFIG);
   fb = { ...sdk, db: sdk.getFirestore(fApp), auth: sdk.getAuth(fApp) };
   data = merge();
@@ -292,9 +292,10 @@ export function freeSlots(data, serviceId, staffId, dateStr) {
 
   const slots = [];
   for (const r of ranges) {
-    for (let t = toMin(r.from); t + service.duration <= toMin(r.to); t += data.business.slotStep) {
+    const dur = Math.max(0, +service.duration || 0); // שירות יכול להיות גם 0 דקות
+    for (let t = toMin(r.from); t < toMin(r.to) && t + dur <= toMin(r.to); t += data.business.slotStep) {
       if (t < minStart) continue;
-      if (busy.some(([b1, b2]) => overlaps(t, t + service.duration, b1, b2))) continue;
+      if (dur && busy.some(([b1, b2]) => overlaps(t, t + dur, b1, b2))) continue;
       slots.push(toTime(t));
     }
   }

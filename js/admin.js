@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js?v=1795911578';
-import { cloud, init, onChange, saveSettings, cancel, book, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795911578';
+import { ADMIN_EMAIL } from './config.js?v=1795911758';
+import { cloud, init, onChange, saveSettings, cancel, book, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795911758';
 
 let data = null;
 let isAdmin = false;
@@ -203,7 +203,7 @@ function apptSheet(id) {
 function newApptSheet() {
   const staffId = calStaff && data.staff.some((p) => p.id === calStaff) ? calStaff : data.staff[0]?.id;
   const el = sheet(`<h2>תור חדש</h2><form id="na">
-    <label>שירות</label><select name="serviceId">${data.services.map((s) => `<option value="${s.id}">${esc(s.name)} · ${s.duration} דק׳</option>`).join('')}</select>
+    <label>שירות</label><select name="serviceId">${data.services.map((s) => `<option value="${s.id}">${esc(s.name)}${+s.duration ? ` · ${s.duration} דק׳` : ''}</option>`).join('')}</select>
     <div class="row"><div><label>תאריך</label><input type="date" name="date" value="${day}" required></div>
       <div><label>שעה</label><select name="time" required></select></div></div>
     <label>שם הלקוח</label><input name="name" required>
@@ -322,7 +322,7 @@ const views = {
   // ---------- שירותים ----------
   services: () => `<div class="card"><h2>שירותים</h2>${data.services.map((s) => `<form class="card" data-id="${s.id}">
       <label>שם</label><input name="name" value="${esc(s.name)}" required>
-      <div class="row"><div><label>משך (דק׳)</label><input name="duration" type="number" min="5" step="5" value="${s.duration}"></div>
+      <div class="row"><div><label>משך (דק׳)</label><input name="duration" type="number" min="0" step="5" value="${s.duration}"></div>
       <div><label>מחיר ₪</label><input name="price" type="number" min="0" value="${s.price}"></div></div>
       <label>תיאור</label><input name="desc" value="${esc(s.desc)}">
       <div class="row" style="margin-top:10px"><button class="btn sm">שמירה</button><button type="button" class="btn danger sm" data-del="${s.id}">מחיקה</button></div>
@@ -463,7 +463,7 @@ const binds = {
   services() {
     app.querySelectorAll('form[data-id]').forEach((form) => (form.onsubmit = (e) => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(form));
-      Object.assign(data.services.find((s) => s.id === form.dataset.id), { name: f.name, desc: f.desc, duration: +f.duration, price: +f.price }); commit();
+      Object.assign(data.services.find((s) => s.id === form.dataset.id), { name: f.name, desc: f.desc, duration: Math.max(0, +f.duration || 0), price: +f.price }); commit();
     }));
     app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
       if (!confirm('למחוק את השירות?')) return;
