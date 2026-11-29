@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795975690';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795982484';
 
 let data = null;
 const app = document.getElementById('app');
@@ -39,12 +39,12 @@ function renderHeader() {
   const g = (b.gallery || []).filter(Boolean);
   const gal = document.getElementById('gallery');
   gal.hidden = !g.length;
-  gal.dataset.n = Math.min(g.length, 5);
-  gal.innerHTML = g.slice(0, g.length > 5 ? 4 : 5).map((_, i) => `<img data-i="${i}" alt="">`).join('') +
-    (g.length > 5 ? `<span class="more" data-i="4">🖼️ ${g.length - 4}</span>` : '');
-  gal.querySelectorAll('img').forEach((el) => imageSrc(g[+el.dataset.i]).then((src) => { if (src) el.src = src; }));
-  const more = gal.querySelector('.more');
-  if (more) imageSrc(g[4]).then((src) => { if (src) more.style.cssText = `background-image:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),url("${src}");background-size:cover`; });
+  // גלריה בסגנון "סטוריז": כרטיסים גבוהים בגלילה לצדדים, ועל כל אחד עיגול עם הלוגו והשם
+  const who = data.staff[0]?.name || b.name;
+  gal.innerHTML = g.map((_, i) => `<figure class="gcard" data-i="${i}"><img class="gphoto" alt="" loading="lazy">
+    <span class="gav"><img class="glogo" alt=""></span><figcaption>${esc(who)}</figcaption></figure>`).join('');
+  gal.querySelectorAll('.gcard').forEach((el) => imageSrc(g[+el.dataset.i]).then((src) => { if (src) el.querySelector('.gphoto').src = src; }));
+  imageSrc(b.logo).then((src) => gal.querySelectorAll('.glogo').forEach((im) => (src ? (im.src = src) : im.parentElement.classList.add('noimg'))));
   const lb = document.getElementById('lb'), lbImg = document.getElementById('lbImg');
   let cur = 0;
   const show = (i) => { cur = (i + g.length) % g.length; lbImg.src = ''; lb.hidden = false; imageSrc(g[cur]).then((src) => (lbImg.src = src)); };
@@ -276,7 +276,8 @@ function renderOwner() {
   document.body.classList.toggle('owner', owner);
   // במצב בעלים מציגים את הגלריה גם כשהיא ריקה, כדי שיהיה לאן להוסיף
   const gal = document.getElementById('gallery');
-  if (owner && gal.hidden) { gal.hidden = false; gal.dataset.n = 0; gal.innerHTML = '<span class="gal-empty">אין עדיין תמונות בגלריה</span>'; }
+  if (owner && gal.hidden) { gal.hidden = false; gal.innerHTML = '<span class="gal-empty">אין עדיין תמונות בגלריה</span>'; }
+  document.getElementById('galHead').hidden = gal.hidden;
   document.getElementById('ownerName').textContent = data.business.name;
 }
 function bindOwner() {

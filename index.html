@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=1795975690">
+  <link rel="stylesheet" href="style.css?v=1795982484">
 </head>
 <body>
   <div class="cover" id="cover"><a class="owner-btn to-cal" id="toCal" href="admin.html" hidden>מעבר ליומן ←</a><button class="owner-btn paint" id="paint" hidden aria-label="עריכת תמונת נושא וצבע">🎨</button><button class="share" id="share" aria-label="שיתוף"><svg viewBox="0 0 24 24"><path d="M12 3l5 5-1.4 1.4L13 6.8V15h-2V6.8L8.4 9.4 7 8l5-5Zm-7 13h2v3h10v-3h2v5H5v-5Z"/></svg></button></div>
@@ -23,7 +23,8 @@
     <a class="owner-chip" id="editLinks" href="admin.html#settings" hidden>✏️ עריכת כפתורי קשר</a>
   </header>
   <div class="wrap">
-    <div class="gal-wrap"><div class="gallery" id="gallery"></div><label class="owner-btn gal-edit" id="galEdit" hidden>✏️ עריכת גלריה<input type="file" accept="image/*" multiple hidden id="galFile"></label></div>
+    <div class="gal-head" id="galHead" hidden><h2>סטוריז</h2><p class="muted">קולקציית התספורות שלנו</p></div>
+    <div class="gal-wrap"><div class="stories" id="gallery"></div><label class="owner-btn gal-edit" id="galEdit" hidden>✏️ עריכת גלריה<input type="file" accept="image/*" multiple hidden id="galFile"></label></div>
     <div class="owner-bar" id="ownerBar" hidden><b id="ownerName"></b><a href="admin.html#images">ניהול תמונות</a><button id="logoutBtn">התנתקות</button></div>
     <button class="pill" id="myAppts">כדי לצפות בתורים שלך, לחצו כאן</button>
   </div>
@@ -40,8 +41,8 @@
   <div class="toast" id="toast" hidden></div>
   <div class="lightbox" id="lb" hidden><img id="lbImg" alt=""></div>
   <footer><a href="admin.html">כניסת בעל העסק</a></footer>
-  <script type="module" src="js/book.js?v=1795975690"></script>
+  <script type="module" src="js/book.js?v=1795982484"></script>
   <button class="install-btn" id="installBtn">📲 התקנת האפליקציה</button>
-  <script type="module" src="js/pwa.js?v=1795975690"></script>
+  <script type="module" src="js/pwa.js?v=1795982484"></script>
 </body>
 </html>
