@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js?v=1795910757';
-import { cloud, init, onChange, saveSettings, cancel, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795910757';
+import { ADMIN_EMAIL } from './config.js?v=1795911017';
+import { cloud, init, onChange, saveSettings, cancel, book, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795911017';
 
 let data = null;
 let isAdmin = false;
@@ -129,6 +129,106 @@ function checkNewBookings() {
   }, 1500);
 }
 
+// ---------- יומן יומי בתצוגת ציר זמן ----------
+const PPM = 1.5;                         // פיקסלים לדקה
+const COLORS = ['#fde68a', '#99e2d0', '#fbcfe8', '#bfdbfe', '#ddd6fe', '#fed7aa', '#bbf7d0'];
+const colorOf = (serviceId) => COLORS[Math.max(0, data.services.findIndex((s) => s.id === serviceId)) % COLORS.length];
+let calStaff = null;
+function dayTimeline(d, count, income) {
+  const staffId = calStaff && data.staff.some((p) => p.id === calStaff) ? calStaff : data.staff[0]?.id;
+  // רצועת ימים: ראשון עד שבת של השבוע הנבחר
+  const s0 = new Date(d); s0.setDate(d.getDate() - d.getDay());
+  const today = ymd(new Date());
+  const strip = Array.from({ length: 7 }, (_, i) => { const x = new Date(s0); x.setDate(s0.getDate() + i); return x; }).map((x) => {
+    const k = ymd(x);
+    const has = data.appointments.some((a) => a.date === k && a.status === 'booked');
+    return `<button class="sday ${k === day ? 'sel' : ''} ${k === today ? 'today' : ''}" data-goday="${k}">
+      <small>${x.getDay() === 6 ? 'שבת' : 'אבגדהו'[x.getDay()] + "'"}</small><b>${x.getDate()}</b>${has ? '<i></i>' : ''}</button>`;
+  }).join('');
+  // טווח השעות ביומן
+  const ranges = data.daysOff.includes(day) ? [] : (data.hours[d.getDay()] || []);
+  const appts = data.appointments.filter((a) => a.date === day && a.status === 'booked' && (data.staff.length < 2 || a.staffId === staffId));
+  const blocks = data.blocks.filter((b) => b.date === day && (b.staffId === 'all' || b.staffId === staffId));
+  const mins = [...ranges.flatMap((r) => [toMin(r.from), toMin(r.to)]), ...appts.flatMap((a) => [toMin(a.start), toMin(a.end)])];
+  const from = Math.floor(Math.min(9 * 60, ...mins) / 60) * 60, to = Math.ceil(Math.max(19 * 60, ...mins) / 60) * 60;
+  const y = (m) => (m - from) * PPM;
+  const hours = []; for (let m = from; m <= to; m += 60) hours.push(`<div class="hline" style="top:${y(m)}px"><span>${toTime(m)}</span></div>`);
+  const open = ranges.map((r) => `<div class="open" style="top:${y(toMin(r.from))}px;height:${(toMin(r.to) - toMin(r.from)) * PPM}px"></div>`).join('');
+  const blk = blocks.map((b) => `<button class="tblock" data-unblockask="${b.id}" style="top:${y(toMin(b.from))}px;height:${Math.max(18, (toMin(b.to) - toMin(b.from)) * PPM - 2)}px">🚫 ${b.from}–${b.to}${b.note ? ' · ' + esc(b.note) : ''}</button>`).join('');
+  const ev = appts.map((a) => {
+    const h = (toMin(a.end) - toMin(a.start)) * PPM - 3;
+    return `<button class="tevent" data-appt="${a.id}" style="top:${y(toMin(a.start))}px;height:${Math.max(20, h)}px;background:${colorOf(a.serviceId)}">
+      <b>${esc(a.name || 'לקוח')}</b> <span>${a.start} - ${a.end}</span> <span>${esc(name(data.services, a.serviceId))}</span>${a.notes ? ' 💬' : ''}</button>`;
+  }).join('');
+  const nowM = new Date().getHours() * 60 + new Date().getMinutes();
+  const now = day === today && nowM >= from && nowM <= to ? `<div class="nowline" style="top:${y(nowM)}px"></div>` : '';
+  return `<div class="cal">
+    <div class="cal-head">${viewToggle()}
+      <div class="strip"><button class="snav" data-shift="-7" aria-label="שבוע קודם">›</button>${strip}<button class="snav" data-shift="7" aria-label="שבוע הבא">‹</button></div>
+      <div class="cal-sub">
+        <label class="calpick" aria-label="בחירת תאריך">📅<input type="date" id="day" value="${day}"></label>
+        ${data.staff.length > 1 ? `<select id="calStaff">${data.staff.map((p) => `<option value="${p.id}" ${p.id === staffId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : `<b>${esc(data.staff[0]?.name || '')}</b>`}
+        <span class="muted">${count} תורים · ₪${income}</span>
+      </div></div>
+    <div class="timeline ${ranges.length ? '' : 'closed'}" style="height:${(to - from) * PPM + 20}px">${hours.join('')}${open}${blk}${ev}${now}
+      ${ranges.length ? '' : `<div class="closed-label">${data.daysOff.includes(day) ? 'יום חופש' : 'סגור ביום הזה'}</div>`}</div>
+    ${day !== today ? '<button class="today-pill" data-goday="' + today + '">חזרה להיום</button>' : ''}
+    <button class="fab" id="addAppt" aria-label="תור חדש">+</button>
+  </div>`;
+}
+
+// חלון תחתון כללי
+function sheet(html) {
+  let el = document.getElementById('sheet');
+  if (!el) { el = document.createElement('div'); el.id = 'sheet'; el.className = 'sheet'; document.body.append(el); el.onclick = (e) => { if (e.target === el) el.hidden = true; }; }
+  el.innerHTML = `<div class="card">${html}<button class="btn ghost full" data-close>סגירה</button></div>`;
+  el.hidden = false; el.querySelector('[data-close]').onclick = () => (el.hidden = true);
+  return el;
+}
+function apptSheet(id) {
+  const a = data.appointments.find((x) => x.id === id); if (!a) return;
+  const d = parseYmd(a.date), phone = (a.phone || '').replace(/\D/g, '');
+  const el = sheet(`<h2>${esc(a.name || 'לקוח')}</h2>
+    <div class="summary"><div><span>שירות</span><b>${esc(name(data.services, a.serviceId))}</b></div>
+    <div><span>מועד</span><b>יום ${DAY_NAMES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} · ${a.start}–${a.end}</b></div>
+    ${phone ? `<div><span>טלפון</span><b dir="ltr">${esc(a.phone)}</b></div>` : ''}${a.notes ? `<div><span>הערות</span><b>${esc(a.notes)}</b></div>` : ''}</div>
+    ${phone ? `<div class="row" style="margin-top:12px"><a class="btn ghost sm" href="tel:${phone}">📞 חיוג</a>
+      <a class="btn ghost sm" target="_blank" href="https://wa.me/972${phone.replace(/^0/, '')}?text=${encodeURIComponent(`היי ${a.name}, תזכורת לתור שלך ביום ${DAY_NAMES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} בשעה ${a.start}`)}">💬 תזכורת</a></div>` : ''}
+    <button class="btn danger full" id="cxl">ביטול התור</button>`);
+  el.querySelector('#cxl').onclick = () => {
+    if (!confirm('לבטל את התור?')) return;
+    el.hidden = true; cancel(id).then(render, (e) => { console.error(e); alert('הביטול נכשל'); });
+  };
+}
+function newApptSheet() {
+  const staffId = calStaff && data.staff.some((p) => p.id === calStaff) ? calStaff : data.staff[0]?.id;
+  const el = sheet(`<h2>תור חדש</h2><form id="na">
+    <label>שירות</label><select name="serviceId">${data.services.map((s) => `<option value="${s.id}">${esc(s.name)} · ${s.duration} דק׳</option>`).join('')}</select>
+    <div class="row"><div><label>תאריך</label><input type="date" name="date" value="${day}" required></div>
+      <div><label>שעה</label><select name="time" required></select></div></div>
+    <label>שם הלקוח</label><input name="name" required>
+    <label>טלפון</label><input name="phone" type="tel" required pattern="0[0-9]{8,9}" placeholder="05XXXXXXXX">
+    <label>הערות</label><input name="notes">
+    <button class="btn full">קביעת התור</button></form>`);
+  const f = el.querySelector('#na');
+  const fill = () => {
+    const free = freeSlots(data, f.serviceId.value, staffId, f.date.value);
+    f.time.innerHTML = free.length ? free.map((t) => `<option>${t}</option>`).join('') : '<option value="">אין שעות פנויות</option>';
+  };
+  f.serviceId.onchange = fill; f.date.onchange = fill; fill();
+  f.onsubmit = async (e) => {
+    e.preventDefault(); if (!f.time.value) return;
+    const s = data.services.find((x) => x.id === f.serviceId.value);
+    const btn = f.querySelector('button'); btn.disabled = true;
+    try {
+      const r = await book({ serviceId: s.id, staffId, date: f.date.value, start: f.time.value, end: toTime(toMin(f.time.value) + s.duration),
+        name: f.name.value.trim(), phone: f.phone.value.trim(), notes: f.notes.value.trim() }, { mine: false });
+      known?.add(r.id); // תור שקבעתי בעצמי — בלי התראה
+      el.hidden = true; day = f.date.value; render();
+    } catch (err) { console.error(err); alert('לא הצלחנו לקבוע את התור'); btn.disabled = false; }
+  };
+}
+
 const views = {
   // ---------- יומן תורים ----------
   appts() {
@@ -140,20 +240,7 @@ const views = {
     ].sort((a, b) => toMin(a.start) - toMin(b.start));
     const booked = items.filter((x) => x.kind === 'appt' && x.status === 'booked');
     const income = booked.reduce((s, a) => s + (data.services.find((x) => x.id === a.serviceId)?.price || 0), 0);
-    return `${notifyBar()}<div class="card">${viewToggle()}
-      <div class="row" style="margin-top:10px"><button class="btn ghost sm" style="flex:0" data-shift="-1">→</button>
-        <input type="date" id="day" value="${day}"><button class="btn ghost sm" style="flex:0" data-shift="1">←</button></div>
-      <p class="muted">יום ${DAY_NAMES[d.getDay()]} · ${booked.length} תורים · ₪${income} צפי הכנסה</p>
-      ${items.length ? items.map((x) => x.kind === 'appt' ? `<div class="appt"><div>
-          <b>${x.start}–${x.end}</b> ${esc(x.name)} ${x.status === 'cancelled' ? '<span class="badge cancel">בוטל</span>' : ''}<br>
-          <span class="muted">${esc(name(data.services, x.serviceId))} · ${esc(name(data.staff, x.staffId))}${x.notes ? ' · ' + esc(x.notes) : ''}</span></div>
-          <div class="row" style="flex:0">
-            <a class="btn ghost sm" href="https://wa.me/972${esc(x.phone.replace(/^0/, ''))}?text=${encodeURIComponent(`היי ${x.name}, תזכורת לתור שלך ב-${x.date} בשעה ${x.start}`)}" target="_blank">💬</a>
-            ${x.status === 'booked' ? `<button class="btn danger sm" data-cancel="${x.id}">ביטול</button>` : ''}</div></div>`
-        : `<div class="appt"><div><b>${x.start}–${x.end}</b> <span class="badge">חסום</span><br>
-          <span class="muted">${x.staffId === 'all' ? 'כולם' : esc(name(data.staff, x.staffId))}${x.note ? ' · ' + esc(x.note) : ''}</span></div>
-          <button class="btn ghost sm" data-unblock="${x.id}">הסרה</button></div>`).join('') : '<p class="muted">אין תורים ביום הזה.</p>'}
-    </div>
+    return `${notifyBar()}${dayTimeline(d, booked.length, income)}
     <div class="card"><h2>חסימת זמן / יום חופש</h2><form id="bf">
       <div class="row"><div><label>מ-</label><input name="from" type="time" value="12:00" required></div><div><label>עד</label><input name="to" type="time" value="13:00" required></div></div>
       <label>למי</label><select name="staffId"><option value="all">כולם</option>${data.staff.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
@@ -273,7 +360,15 @@ const binds = {
       const d = parseYmd(day); d.setDate(d.getDate() + Number(b.dataset.shift)); day = ymd(d); render();
     }));
     if (calView === 'week') return;
-    document.getElementById('day').onchange = (e) => { day = e.target.value; render(); };
+    document.getElementById('day').onchange = (e) => { if (e.target.value) { day = e.target.value; render(); } };
+    const cs = document.getElementById('calStaff'); if (cs) cs.onchange = () => { calStaff = cs.value; render(); };
+    app.querySelectorAll('[data-appt]').forEach((b) => (b.onclick = () => apptSheet(b.dataset.appt)));
+    app.querySelectorAll('[data-unblockask]').forEach((b) => (b.onclick = () => {
+      if (confirm('להסיר את החסימה?')) { data.blocks = data.blocks.filter((x) => x.id !== b.dataset.unblockask); commit(); }
+    }));
+    document.getElementById('addAppt').onclick = newApptSheet;
+    const tl = app.querySelector('.timeline .tevent, .timeline .nowline');
+    if (tl && !render._scrolled) { render._scrolled = true; tl.scrollIntoView({ block: 'center' }); }
     app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => {
       if (confirm('לבטל את התור?')) cancel(b.dataset.cancel).then(render, (e) => { console.error(e); alert('הביטול נכשל'); });
     }));
