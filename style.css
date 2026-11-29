@@ -270,3 +270,8 @@ details.card summary { cursor: pointer; font-weight: 600; }
 .gcard figcaption { margin-top: 6px; font-weight: 700; font-size: 16px; }
 .stories .gal-empty { flex: 1; min-height: 160px; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--border); border-radius: 22px; }
 .gal-wrap .gal-edit { bottom: auto; top: 12px; }
+.gal-wrap { position: relative; }
+.snav-btn { position: absolute; top: calc(50% - 40px); z-index: 3; width: 40px; height: 40px; border-radius: 50%; border: 0;
+  background: rgba(255,255,255,.92); color: #1d2130; font-size: 26px; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,.2); cursor: pointer; }
+.snav-btn.next { left: 4px; } .snav-btn.prev { right: 4px; }
+.snav-btn[hidden] { display: none; }

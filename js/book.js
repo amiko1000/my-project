@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795982484';
+import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795982599';
 
 let data = null;
 const app = document.getElementById('app');
@@ -44,6 +44,14 @@ function renderHeader() {
   gal.innerHTML = g.map((_, i) => `<figure class="gcard" data-i="${i}"><img class="gphoto" alt="" loading="lazy">
     <span class="gav"><img class="glogo" alt=""></span><figcaption>${esc(who)}</figcaption></figure>`).join('');
   gal.querySelectorAll('.gcard').forEach((el) => imageSrc(g[+el.dataset.i]).then((src) => { if (src) el.querySelector('.gphoto').src = src; }));
+  // חצים: "עוד תמונות" (גלילה שמאלה ב-RTL) ו"חזרה"; נעלמים בקצוות
+  const step = () => (gal.querySelector('.gcard')?.offsetWidth || 160) + 14;
+  const prevB = document.getElementById('galPrev'), nextB = document.getElementById('galNext');
+  const arrows = () => { const max = gal.scrollWidth - gal.clientWidth, pos = Math.abs(gal.scrollLeft);
+    nextB.hidden = !g.length || pos >= max - 24; prevB.hidden = !g.length || pos <= 24; };
+  nextB.onclick = () => gal.scrollBy({ left: -step() * 2, behavior: 'smooth' });
+  prevB.onclick = () => gal.scrollBy({ left: step() * 2, behavior: 'smooth' });
+  gal.onscroll = arrows; setTimeout(arrows, 50);
   imageSrc(b.logo).then((src) => gal.querySelectorAll('.glogo').forEach((im) => (src ? (im.src = src) : im.parentElement.classList.add('noimg'))));
   const lb = document.getElementById('lb'), lbImg = document.getElementById('lbImg');
   let cur = 0;
