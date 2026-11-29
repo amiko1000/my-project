@@ -45,7 +45,7 @@ const DEFAULTS = {
   appointments: [],   // {id, serviceId, staffId, date, start, end, name, phone, notes, status, createdAt}
 };
 
-import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795987946';
+import { FIREBASE_CONFIG, ADMIN_EMAIL } from './config.js?v=1795988187';
 
 // מצב ענן (Firebase) כשיש הגדרות ב-config.js, אחרת מצב הדגמה בדפדפן
 export const cloud = !!FIREBASE_CONFIG.apiKey;
@@ -64,6 +64,7 @@ const merge = (saved = {}) => {
   const d = { ...structuredClone(DEFAULTS), ...saved };
   d.business = { ...DEFAULTS.business, ...(saved.business || {}) };
   d.appointments = d.appointments || [];
+  d.waitlist = d.waitlist || [];
   return d;
 };
 
@@ -81,7 +82,7 @@ export async function init({ admin = false } = {}) {
     addEventListener('storage', (e) => { if (e.key === KEY) { Object.assign(data, merge(local.read())); emit(); } });
     return data;
   }
-  const sdk = await import('./vendor/firebase.js?v=1795987946'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
+  const sdk = await import('./vendor/firebase.js?v=1795988187'); // Firebase SDK v10.12.2, ארוז בתוך הפרויקט
   const fApp = sdk.initializeApp(FIREBASE_CONFIG);
   fb = { ...sdk, db: sdk.getFirestore(fApp), auth: sdk.getAuth(fApp) };
   // לבדיקות בלבד: במחשב מקומי עם ?emulator — עובדים מול עותק מקומי של Firebase ולא מול הנתונים האמיתיים
@@ -186,6 +187,17 @@ export async function cancel(a, key) {
   await batch.commit();
 }
 
+// ---------- רשימת המתנה ----------
+export async function joinWaitlist(w) {
+  const entry = { date: w.date, serviceId: w.serviceId, name: w.name, phone: w.phone, notes: w.notes || '', createdAt: Date.now() };
+  if (!cloud) { const d = local.read(); d.waitlist = [...(d.waitlist || []), { id: uid(), ...entry }]; local.write(d); data.waitlist = d.waitlist; emit(); return; }
+  await fb.setDoc(fb.doc(fb.collection(fb.db, 'waitlist')), entry);
+}
+export async function removeWaitlist(id) {
+  if (!cloud) { const d = local.read(); d.waitlist = (d.waitlist || []).filter((x) => x.id !== id); local.write(d); data.waitlist = d.waitlist; emit(); return; }
+  await fb.deleteDoc(fb.doc(fb.db, 'waitlist', id));
+}
+
 // ---------- כניסת מנהל ----------
 const AUTH_MSG = {
   'auth/invalid-credential': 'סיסמה שגויה. אם זו הפעם הראשונה, לחצו "כניסה ראשונה / שכחתי סיסמה".',
@@ -254,6 +266,9 @@ export function watchAdmin(cb) {
   fb.onAuthStateChanged(fb.auth, (u) => {
     const ok = !!u && u.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
     unsub?.(); unsub = null;
+    if (ok) fb.onSnapshot(fb.query(fb.collection(fb.db, 'waitlist'), fb.where('date', '>=', ymd(new Date()))), (s) => {
+      data.waitlist = s.docs.map((d) => ({ id: d.id, ...d.data() })); emit();
+    }, (e) => console.warn('waitlist', e.code));
     if (ok) unsub = fb.onSnapshot(fb.query(fb.collection(fb.db, 'customers'), fb.where('date', '>=', adminFrom())), (s) => {
       const det = new Map(s.docs.map((d) => [d.id, d.data()]));
       data.appointments = data.appointments.map((a) => ({ ...a, ...(det.get(a.id) || {}) }));

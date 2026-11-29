@@ -1,5 +1,5 @@
-import { ADMIN_EMAIL } from './config.js?v=1795987946';
-import { cloud, init, onChange, saveSettings, cancel, book, monthItems, allAppointments, syncBusy, loadRange, searchCustomer, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795987946';
+import { ADMIN_EMAIL } from './config.js?v=1795988187';
+import { cloud, init, onChange, removeWaitlist, saveSettings, cancel, book, monthItems, allAppointments, syncBusy, loadRange, searchCustomer, freeSlots, toTime, adminLogin, adminSetup, uploadImage, deleteImage, imageSrc, socialLinks, adminLogout, watchAdmin, uid, ymd, parseYmd, toMin, DAY_NAMES } from './store.js?v=1795988187';
 
 let data = null;
 let isAdmin = false;
@@ -26,7 +26,7 @@ function weekView() {
     total += list.length; income += list.reduce((s, a) => s + priceOf(a), 0);
     return `<div class="wday ${key === today ? 'today' : ''} ${closed ? 'closed' : ''}">
       <button class="whead" data-goday="${key}"><b>יום ${DAY_NAMES[d.getDay()]}</b> <span>${d.getDate()}/${d.getMonth() + 1}</span>
-        <span class="wcount">${closed ? 'סגור' : list.length ? `${list.length} תורים` : 'פנוי'}</span></button>
+        <span class="wcount">${(data.waitlist || []).filter((w) => w.date === key).length ? `⏳${(data.waitlist || []).filter((w) => w.date === key).length} · ` : ''}${closed ? 'סגור' : list.length ? `${list.length} תורים` : 'פנוי'}</span></button>
       ${list.map((a) => `<button class="wappt" data-goday="${key}"><b>${a.start}</b> ${esc(a.name || '')} <span class="muted">· ${esc(name(data.services, a.serviceId))}</span></button>`).join('')}
       ${blocks.map((b) => `<div class="wblock">${b.from}–${b.to} חסום${b.note ? ' · ' + esc(b.note) : ''}</div>`).join('')}
     </div>`;
@@ -113,6 +113,16 @@ async function showNotif(title, body) {
 }
 let known = null;            // מזהי תורים שכבר ראינו
 const pending = new Set();
+let knownWait = null, knownCancelled = null;
+function checkWaitAndCancels() {
+  const wl = data.waitlist || [], cx = data.appointments.filter((a) => a.status === 'cancelled');
+  if (!knownWait) { knownWait = new Set(wl.map((w) => w.id)); knownCancelled = new Set(cx.map((a) => a.id)); return; }
+  for (const w of wl) if (!knownWait.has(w.id)) { knownWait.add(w.id); const d = parseYmd(w.date);
+    showNotif('⏳ נרשם לרשימת המתנה', `${w.name} · ${name(data.services, w.serviceId)} · יום ${DAY_NAMES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`); }
+  for (const a of cx) if (!knownCancelled.has(a.id)) { knownCancelled.add(a.id);
+    const waiting = wl.filter((w) => w.date === a.date).length, d = parseYmd(a.date);
+    showNotif('❌ תור בוטל', `${a.name || 'לקוח'} · יום ${DAY_NAMES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} ${a.start}${waiting ? ` · יש ${waiting} ברשימת ההמתנה!` : ''}`); }
+}
 function checkNewBookings() {
   const booked = data.appointments.filter((a) => a.status === 'booked');
   if (!known) { known = new Set(booked.map((a) => a.id)); return; }   // טעינה ראשונה — לא מתריעים על תורים ישנים
@@ -174,6 +184,7 @@ function dayTimeline(d, count, income) {
       </div></div>
     <div class="timeline ${ranges.length ? '' : 'closed'}" style="height:${(to - from) * PPM + 20}px">${hours.join('')}${open}${blk}${ev}${now}
       ${ranges.length ? '' : `<div class="closed-label">${data.daysOff.includes(day) ? 'יום חופש' : 'סגור ביום הזה'}</div>`}</div>
+    ${waitCard(day)}
     ${day !== today ? '<button class="today-pill" data-goday="' + today + '">חזרה להיום</button>' : ''}
     <button class="fab" id="addAppt" aria-label="תור חדש">+</button>
   </div>`;
@@ -399,6 +410,19 @@ function ensureRange() {
   loadRange(from, to).then((loaded) => loaded && tab === 'appts' && render(), (e) => console.error(e));
 }
 
+// ---------- רשימת המתנה (מנהל) ----------
+function waitCard(key) {
+  const list = (data.waitlist || []).filter((w) => w.date === key).sort((a, b) => a.createdAt - b.createdAt);
+  if (!list.length) return '';
+  const d = parseYmd(key);
+  return `<div class="card wait-card"><h2>⏳ רשימת המתנה (${list.length})</h2>
+    ${list.map((w) => { const ph = (w.phone || '').replace(/\D/g, '');
+      const msg = `היי ${w.name}, התפנה מקום ל${name(data.services, w.serviceId)} ביום ${DAY_NAMES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}. רוצה שאקבע לך?`;
+      return `<div class="appt"><div><b>${esc(w.name)}</b> <span class="muted">· ${esc(name(data.services, w.serviceId))}</span>${w.notes ? `<br><span class="muted">${esc(w.notes)}</span>` : ''}</div>
+        <div class="row" style="flex:0"><a class="btn ghost sm" target="_blank" href="https://wa.me/972${ph.replace(/^0/, '')}?text=${encodeURIComponent(msg)}">💬</a>
+        <button class="btn ghost sm" data-wdel="${w.id}" aria-label="הסרה מהרשימה">✕</button></div></div>`; }).join('')}</div>`;
+}
+
 const views = {
   stats: () => statsView(),
   // ---------- יומן תורים ----------
@@ -553,6 +577,7 @@ const binds = {
     document.getElementById('day').onchange = (e) => { if (e.target.value) { day = e.target.value; render(); } };
     const cs = document.getElementById('calStaff'); if (cs) cs.onchange = () => { calStaff = cs.value; render(); };
     app.querySelectorAll('[data-appt]').forEach((b) => (b.onclick = () => apptSheet(b.dataset.appt)));
+    app.querySelectorAll('[data-wdel]').forEach((b) => (b.onclick = () => { if (confirm('להסיר מרשימת ההמתנה?')) removeWaitlist(b.dataset.wdel).then(render, () => alert('ההסרה נכשלה')); }));
     app.querySelectorAll('[data-unblockask]').forEach((b) => (b.onclick = () => {
       if (confirm('להסיר את החסימה?')) { data.blocks = data.blocks.filter((x) => x.id !== b.dataset.unblockask); commit(); }
     }));
@@ -626,7 +651,8 @@ app.innerHTML = '<p class="muted" style="text-align:center">טוען...</p>';
 init({ admin: true }).then((d) => {
   data = d;
   checkNewBookings(); // רושמים את התורים הקיימים, כדי להתריע רק על חדשים
+  checkWaitAndCancels();
   watchAdmin((ok) => { isAdmin = ok; render(); if (ok) { checkNewBookings(); syncBusy().then((n) => n && console.info('synced', n)); } });
   // עדכון חי של היומן כשנכנס תור חדש
-  onChange(() => { if (isAdmin) checkNewBookings(); if (isAdmin && tab === 'appts') render(); });
+  onChange(() => { if (isAdmin) { checkNewBookings(); checkWaitAndCancels(); } if (isAdmin && tab === 'appts') render(); });
 }).catch((e) => { console.error(e); app.innerHTML = '<p class="muted">שגיאה בטעינה. רעננו את הדף.</p>'; });

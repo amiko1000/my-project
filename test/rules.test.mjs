@@ -70,6 +70,11 @@ await t('public cannot edit config', assertFails(setDoc(doc(anon, 'config', 'mai
 await t('admin edits config', assertSucceeds(setDoc(doc(admin, 'config', 'main'), { x: 1 })));
 await t('public cannot upload images', assertFails(setDoc(doc(anon, 'images', 'x'), { data: 'data:image/jpeg;base64,AA' })));
 await t('admin uploads images', assertSucceeds(setDoc(doc(admin, 'images', 'x'), { data: 'data:image/jpeg;base64,AA' })));
+await t('customer joins waitlist', assertSucceeds(setDoc(doc(anon, 'waitlist', 'w1'), { date: '2026-12-01', serviceId: 's1', name: 'דני', phone: '0501234567', notes: 'אחרי 16', createdAt: 1 })));
+await t('waitlist with bad phone rejected', assertFails(setDoc(doc(anon, 'waitlist', 'w2'), { date: '2026-12-01', serviceId: 's1', name: 'x', phone: '12', notes: '', createdAt: 1 })));
+await t('waitlist extra field rejected', assertFails(setDoc(doc(anon, 'waitlist', 'w3'), { date: '2026-12-01', serviceId: 's1', name: 'x', phone: '0501234567', notes: '', createdAt: 1, hack: 1 })));
+await t('public cannot read waitlist', assertFails(getDocs(collection(anon, 'waitlist'))));
+await t('admin reads waitlist', assertSucceeds(getDocs(collection(admin, 'waitlist'))));
 await t('cannot read cancel keys', assertFails(getDocs(collection(anon, 'cancelKeys'))));
 await env.cleanup();
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED');

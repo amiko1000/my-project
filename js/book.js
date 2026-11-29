@@ -1,4 +1,4 @@
-import { init, onChange, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795987946';
+import { init, onChange, joinWaitlist, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795988187';
 
 let data = null;
 const app = document.getElementById('app');
@@ -88,7 +88,7 @@ function go(step) {
 }
 
 function render() {
-  const views = { service: vService, staff: vStaff, time: vTime, details: vDetails, done: vDone, mine: vMine };
+  const views = { service: vService, staff: vStaff, time: vTime, details: vDetails, done: vDone, mine: vMine, wait: vWait, waitdone: vWaitDone };
   app.innerHTML = views[state.step]();
   app.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => go(b.dataset.back)));
   bind[state.step]?.();
@@ -114,22 +114,51 @@ function slotsFor(date) {
   return [...map.entries()].sort();
 }
 
+// יום פתוח (יש שעות פעילות, לא יום חופש, ולא אחרי סגירה של היום)
+function isOpenDay(key) {
+  const ranges = data.daysOff.includes(key) ? [] : (data.hours[parseYmd(key).getDay()] || []);
+  if (!ranges.length) return false;
+  if (key !== ymd(new Date())) return true;
+  const now = new Date().getHours() * 60 + new Date().getMinutes();
+  return ranges.some((r) => toMin(r.to) > now + 30);
+}
 function vTime() {
   const days = [];
   const today = new Date();
   for (let i = 0; i < data.business.maxDaysAhead; i++) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
-    days.push({ d, key: ymd(d), has: slotsFor(ymd(d)).length > 0 });
+    const key = ymd(d), has = slotsFor(key).length > 0;
+    days.push({ d, key, has, full: !has && isOpenDay(key) });   // full = פתוח אבל אין מקום → רשימת המתנה
   }
-  if (!state.date || !days.find((x) => x.key === state.date && x.has)) state.date = days.find((x) => x.has)?.key || null;
+  const cur = days.find((x) => x.key === state.date);
+  if (!cur || !(cur.has || cur.full)) state.date = days.find((x) => x.has)?.key || days.find((x) => x.full)?.key || null;
   const slots = state.date ? slotsFor(state.date) : [];
+  const waitBtn = (txt) => `<button class="btn ghost full" id="toWait">⏳ ${txt}</button>`;
   return `${stepsBar()}<div class="card">${backBtn(staffFor(data, state.serviceId).length > 1 ? 'staff' : 'service')}<h2>מתי נוח לכם?</h2>
-    <div class="days">${days.map(({ d, key, has }) => `<button class="day ${key === state.date ? 'sel' : ''}" data-date="${key}" ${has ? '' : 'disabled'}>
-      <small>${DAY_NAMES[d.getDay()]}</small><b>${d.getDate()}</b><small>${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}</small></button>`).join('')}</div>
-    ${slots.length ? `<div class="slots">${slots.map(([t, pid]) => `<button class="slot" data-time="${t}" data-staff="${pid}">${t}</button>`).join('')}</div>`
+    <div class="days">${days.map(({ d, key, has, full }) => `<button class="day ${key === state.date ? 'sel' : ''} ${full ? 'is-full' : ''}" data-date="${key}" ${has || full ? '' : 'disabled'}>
+      <small>${DAY_NAMES[d.getDay()]}</small><b>${d.getDate()}</b><small>${full ? 'מלא' : `${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}`}</small></button>`).join('')}</div>
+    ${slots.length ? `<div class="slots">${slots.map(([t, pid]) => `<button class="slot" data-time="${t}" data-staff="${pid}">${t}</button>`).join('')}</div>
+        <p class="muted wait-hint">לא מצאתם שעה שמתאימה לכם?</p>${waitBtn('הצטרפות לרשימת ההמתנה')}`
+      : state.date ? `<div class="full-day"><b>היום הזה מלא 😕</b><span class="muted">הצטרפו לרשימת ההמתנה, ונעדכן אתכם אם יתפנה מקום</span>${waitBtn('הצטרפות לרשימת ההמתנה')}</div>`
       : '<p class="muted">אין תורים פנויים בימים הקרובים.</p>'}
   </div>`;
 }
+
+// ---------- רשימת המתנה ----------
+function vWait() {
+  const s = data.services.find((x) => x.id === state.serviceId), d = parseYmd(state.date), me = myDetails();
+  return `<div class="card">${backBtn('time')}<h2>⏳ רשימת המתנה</h2>
+    <div class="summary"><div><span>שירות</span><b>${esc(s?.name)}</b></div><div><span>יום</span><b>יום ${DAY_NAMES[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}</b></div></div>
+    <p class="muted">אם יתפנה מקום ביום הזה — ניצור איתכם קשר בוואטסאפ.</p>
+    <form id="wf">
+      <label>שם מלא</label><input name="name" required autocomplete="name" value="${esc(me.name || '')}">
+      <label>טלפון נייד</label><input name="phone" type="tel" required inputmode="tel" placeholder="05XXXXXXXX" autocomplete="tel" value="${esc(me.phone || '')}">
+      <label>שעות שמתאימות לי (לא חובה)</label><input name="notes" placeholder="למשל: אחרי 16:00">
+      <button class="btn full">הרשמה לרשימת ההמתנה</button>
+    </form></div>`;
+}
+const vWaitDone = () => `<div class="card ok"><div class="big">⏳</div><h2>נרשמתם לרשימת ההמתנה</h2>
+  <p class="muted">אם יתפנה מקום — נעדכן אתכם בוואטסאפ.</p><button class="btn full" id="again2">חזרה לקביעת תור</button></div>`;
 
 // ---------- 4. פרטים ----------
 function summary() {
@@ -220,12 +249,28 @@ const bind = {
   staff() { app.querySelectorAll('.opt').forEach((b) => (b.onclick = () => { state.staffId = b.dataset.id; state.date = null; go('time'); })); },
   time() {
     app.querySelectorAll('.day').forEach((b) => (b.onclick = () => { state.date = b.dataset.date; render(); }));
+    const tw = document.getElementById('toWait'); if (tw) tw.onclick = () => go('wait');
     app.querySelectorAll('.slot').forEach((b) => (b.onclick = () => {
       state.time = b.dataset.time; state.chosenStaff = b.dataset.staff;
       if (state.staffId === 'any') state.staffId = b.dataset.staff;
       go('details');
     }));
   },
+  wait() {
+    document.getElementById('wf').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      f.phone = f.phone.replace(/\D/g, '').replace(/^972/, '0');
+      if (!/^0\d{8,9}$/.test(f.phone)) { alert('מספר הטלפון לא תקין. כתבו מספר ישראלי, למשל 0501234567'); return; }
+      const btn = e.target.querySelector('button'); btn.disabled = true; btn.textContent = 'שומר...';
+      try {
+        await joinWaitlist({ date: state.date, serviceId: state.serviceId, name: f.name.trim(), phone: f.phone, notes: f.notes.trim() });
+        try { localStorage.setItem(ME, JSON.stringify({ name: f.name.trim(), phone: f.phone })); } catch {}
+        go('waitdone');
+      } catch (err) { console.error(err); alert('לא הצלחנו לרשום אתכם. נסו שוב.'); btn.disabled = false; btn.textContent = 'הרשמה לרשימת ההמתנה'; }
+    };
+  },
+  waitdone() { document.getElementById('again2').onclick = () => { Object.assign(state, { serviceId: null, staffId: null, date: null, time: null }); go('service'); }; },
   details() {
     const nm = document.getElementById('notMe');
     if (nm) nm.onclick = () => { try { localStorage.removeItem(ME); } catch {} render(); };

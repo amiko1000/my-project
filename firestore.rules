@@ -79,6 +79,17 @@ service cloud.firestore {
       allow delete: if isAdmin() || resource == null || slotAfter(resource.data.a).status == 'cancelled';
     }
 
+    // רשימת המתנה — כל אחד יכול להירשם, רק המנהל רואה
+    match /waitlist/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['date', 'serviceId', 'name', 'phone', 'notes', 'createdAt'])
+        && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.serviceId is string && request.resource.data.serviceId.size() < 40
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() < 80
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^0[0-9]{8,9}$')
+        && request.resource.data.notes is string && request.resource.data.notes.size() < 200;
+      allow read, update, delete: if isAdmin();
+    }
+
     // סיכומי סטטיסטיקה חודשיים — רק המנהל
     match /stats/{ym} {
       allow read, write: if isAdmin();
