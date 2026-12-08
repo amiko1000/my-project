@@ -1,4 +1,4 @@
-import { init, onChange, joinWaitlist, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1795988187';
+import { init, onChange, joinWaitlist, imageSrc, socialLinks, watchAdmin, adminLogout, saveSettings, uploadImage, deleteImage, book, cancel, myBookings, freeSlots, staffFor, ymd, parseYmd, toMin, toTime, DAY_NAMES } from './store.js?v=1796733327';
 
 let data = null;
 const app = document.getElementById('app');
@@ -60,7 +60,8 @@ function renderHeader() {
   document.getElementById('myAppts').onclick = () => go('mine');
   renderOwner();
   document.getElementById('share').onclick = async () => {
-    const url = location.href.split('#')[0];
+    // כתובת נקייה לשיתוף: בלי index.html ובלי תוספות בסוף
+    const url = location.origin + location.pathname.replace(/index\.html$/, '');
     try { if (navigator.share) return await navigator.share({ title: b.name, text: `קביעת תור ב-${b.name}`, url }); } catch { return; }
     try { await navigator.clipboard.writeText(url); alert('הקישור הועתק ✓'); } catch { prompt('העתיקו את הקישור:', url); }
   };
